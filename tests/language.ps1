@@ -56,6 +56,15 @@ function Assert-Error([string]$Name, [string]$Source, [switch]$Check) {
 }
 
 Assert-Output 'Existing example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\hello.krs'))) "Hello world`nKeyRScript is running`nKeyRScript is running`nCondition matched"
+Assert-Output 'Sleep resumes a nested function' @'
+call waitAndPrint
+print "finished"
+function waitAndPrint {
+  print "before"
+  sleep 20
+  print "after"
+}
+'@ "before`nafter`nfinished"
 
 Assert-Output 'Arithmetic precedence and variables' @'
 let count 4

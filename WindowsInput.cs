@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using System.Windows.Forms;
 
 namespace KeyRScript;
 
@@ -49,7 +48,7 @@ internal static class WindowsInput
 
     internal static Keys ParseKey(string name, int line)
     {
-        if (!Enum.TryParse<Keys>(name, true, out var key) || key is Keys.None or Keys.Control or Keys.Shift or Keys.Alt or
+        if (!Enum.TryParse<Keys>(name, true, out var key) || key is Keys.None or
             Keys.LButton or Keys.RButton or Keys.MButton or Keys.XButton1 or Keys.XButton2 ||
             (uint)key > 0xFE || !Enum.IsDefined(key))
             throw new ScriptException(line, $"Invalid key '{name}'.");

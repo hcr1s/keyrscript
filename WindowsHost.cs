@@ -2,13 +2,12 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
-using System.Windows.Forms;
 
 namespace KeyRScript;
 
-public sealed class WindowsHost : Form
+public sealed class WindowsHost : IDisposable
 {
-    private const int WmHotkey = 0x0312;
+    private readonly WindowsLoop _loop = new();
     private readonly Script _script;
     private readonly Dictionary<int, Statement> _hotkeys = new();
     private readonly Dictionary<string, Statement> _functions;
@@ -23,11 +22,7 @@ public sealed class WindowsHost : Form
     public WindowsHost(Script script)
     {
         _script = script;
-        Text = "KeyRScript";
         _functions = script.Statements.Where(s => s.Command == "function").ToDictionary(s => s.Arguments[0], StringComparer.OrdinalIgnoreCase);
-        ShowInTaskbar = false;
-        WindowState = FormWindowState.Minimized;
-        Opacity = 0;
     }
 
     public void Run()
@@ -37,20 +32,21 @@ public sealed class WindowsHost : Form
             e.Cancel = true;
             ExitCode = 130;
             _stop.Cancel();
-            if (IsHandleCreated && !IsDisposed)
-                try { BeginInvoke(() => Close()); } catch (InvalidOperationException) { }
+            _loop.Stop();
         };
         Console.CancelKeyPress += handler;
-        try { Application.Run(this); }
-        finally { Console.CancelKeyPress -= handler; }
+        try { _loop.Run(StartAsync, HandleHotkey); }
+        finally
+        {
+            Console.CancelKeyPress -= handler;
+            _stop.Cancel();
+            foreach (int id in _hotkeys.Keys) UnregisterHotKey(_loop.Handle, id);
+            foreach (Keys key in _heldKeys) try { WindowsInput.SendKey(key, false); } catch { }
+        }
     }
 
-    protected override bool ShowWithoutActivation => true;
-
-    protected override async void OnShown(EventArgs e)
+    private async Task StartAsync()
     {
-        base.OnShown(e);
-        Hide();
         try
         {
             _busy = true;
@@ -58,7 +54,7 @@ public sealed class WindowsHost : Form
             foreach (var statement in _script.Statements.Where(s => s.Command == "hotkey"))
             {
                 var (modifiers, key) = WindowsInput.ParseHotkey(statement.Arguments[0], statement.Line);
-                if (!RegisterHotKey(Handle, id, modifiers, key)) throw new ScriptException(statement.Line, "Hotkey could not be registered (in use or invalid).");
+                if (!RegisterHotKey(_loop.Handle, id, modifiers, key)) throw new ScriptException(statement.Line, "Hotkey could not be registered (in use or invalid).");
                 _hotkeys.Add(id++, statement);
             }
             await ExecuteAsync(_script.Statements.Where(s => s.Command is not ("hotkey" or "function")).ToArray());
@@ -70,9 +66,9 @@ public sealed class WindowsHost : Form
         catch (Exception ex) { Fail(ex); }
     }
 
-    protected override void WndProc(ref Message m)
+    private void HandleHotkey(int id)
     {
-        if (m.Msg == WmHotkey && _hotkeys.TryGetValue(m.WParam.ToInt32(), out var statement))
+        if (_hotkeys.TryGetValue(id, out var statement))
         {
             if (statement.Body.Count == 1 && statement.Body[0].Command == "exit")
             {
@@ -80,9 +76,7 @@ public sealed class WindowsHost : Form
                 Close();
             }
             else if (!_busy) _ = RunHotkeyAsync(statement);
-            return;
         }
-        base.WndProc(ref m);
     }
 
     private async Task RunHotkeyAsync(Statement statement)
@@ -100,17 +94,16 @@ public sealed class WindowsHost : Form
         finally { _busy = false; }
     }
 
-    protected override void OnFormClosing(FormClosingEventArgs e)
+    private void Close()
     {
         _stop.Cancel();
-        base.OnFormClosing(e);
+        _loop.Stop();
     }
 
-    protected override void OnFormClosed(FormClosedEventArgs e)
+    public void Dispose()
     {
-        foreach (int id in _hotkeys.Keys) UnregisterHotKey(Handle, id);
-        foreach (Keys key in _heldKeys) try { WindowsInput.SendKey(key, false); } catch { }
-        base.OnFormClosed(e);
+        _loop.Dispose();
+        _stop.Dispose();
     }
 
     private async Task CheckpointAsync()
@@ -149,9 +142,9 @@ public sealed class WindowsHost : Form
                         break;
                     case "sleep": await Task.Delay(ParseInt(args[0], statement.Line, 0, 3_600_000), _stop.Token); break;
                     case "click": WindowsInput.Click(); break;
-                    case "move": Cursor.Position = new System.Drawing.Point(ParseInt(args[0], statement.Line, -32768, 32767), ParseInt(args[1], statement.Line, -32768, 32767)); break;
+                    case "move": WindowsDesktop.MoveCursor(ParseInt(args[0], statement.Line, -32768, 32767), ParseInt(args[1], statement.Line, -32768, 32767)); break;
                     case "clipboard":
-                        if (args[0].Length == 0) Clipboard.Clear(); else Clipboard.SetText(args[0]);
+                        WindowsDesktop.SetClipboardText(_loop.Handle, args[0]);
                         break;
                     case "run": Process.Start(new ProcessStartInfo(args[0]) { UseShellExecute = true }); break;
                     case "repeat":
@@ -196,9 +189,9 @@ public sealed class WindowsHost : Form
         }
     }
 
-    private static bool Compare(string[] args, int line)
+    private bool Compare(string[] args, int line)
     {
-        string left = args[0].Equals("clipboard", StringComparison.OrdinalIgnoreCase) ? Clipboard.GetText() : args[0];
+        string left = args[0].Equals("clipboard", StringComparison.OrdinalIgnoreCase) ? WindowsDesktop.GetClipboardText(_loop.Handle) : args[0];
         if (args[1] is "==" or "!=") return string.Equals(left, args[2], StringComparison.Ordinal) == (args[1] == "==");
         if (!double.TryParse(left, NumberStyles.Float, CultureInfo.InvariantCulture, out double a) || !double.IsFinite(a) ||
             !double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out double b) || !double.IsFinite(b))

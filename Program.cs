@@ -1,5 +1,3 @@
-using System.Windows.Forms;
-
 namespace KeyRScript;
 
 internal static class Program
@@ -26,7 +24,7 @@ internal static class Program
             host.Run();
             return host.ExitCode;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or ScriptException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or ScriptException or System.ComponentModel.Win32Exception)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;

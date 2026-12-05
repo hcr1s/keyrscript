@@ -1,4 +1,4 @@
-# KeyRScript language reference (0.3.0)
+# KeyRScript language reference (0.4.0)
 
 KeyRScript runs UTF-8 `.krs` files on Windows. Run `keyrscript script.krs` to execute a script or `keyrscript --check script.krs` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -99,11 +99,11 @@ function report limit {
 | `sleep 500` | Wait an integer number of milliseconds from 0 to 3,600,000. The wait can be cancelled. |
 | `move 100 200` | Move the cursor to screen coordinates. Each coordinate must be an integer from -32,768 to 32,767. |
 | `click` | Left click at the cursor. |
-| `clipboard "text"` | Set clipboard text; `clipboard ""` clears it. |
+| `clipboard "text"` | Set Unicode clipboard text; `clipboard ""` clears it. Embedded NUL is rejected. UTF-16 data including its terminator is limited to 32 MiB for reads and writes. |
 | `run "notepad.exe"` | Ask the Windows shell to open a program or document. This command accepts one path or target, not a separate command-line argument list. |
 | `exit` | Stop the whole script, including from a function, and release its held keys. |
 
-Key names use Windows Forms `Keys` names, such as `Enter`, `Tab`, `F6`, `A`, `D1`, `ControlKey`, and `ShiftKey`. The modifier prefixes in chords differ from standalone key names: use `Ctrl+A` for a chord and `keydown ControlKey` to hold Control. Mouse button names are not accepted as keyboard keys. `key`, `keydown`, `keyup`, and `hotkey` require literal key names; `${name}` substitution is not supported for these arguments. The parser validates them before execution.
+Key names use Windows virtual-key names compatible with the earlier runtime, such as `Enter`, `Tab`, `F6`, `A`, `D1`, `ControlKey`, and `ShiftKey`. The modifier prefixes in chords differ from standalone key names: use `Ctrl+A` for a chord and `keydown ControlKey` to hold Control. Mouse button names are not accepted as keyboard keys. `key`, `keydown`, `keyup`, and `hotkey` require literal key names; `${name}` substitution is not supported for these arguments. The parser validates them before execution.
 
 ## Hotkeys and stopping a script
 
@@ -135,4 +135,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Nested parentheses and unary operators in arithmetic are limited to 64 levels.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.3.0 has string variables and numeric arithmetic conversion, but no typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, function return values, module imports, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey syntax and has no KeyR integration yet.
+Version 0.4.0 has string variables and numeric arithmetic conversion, but no typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, function return values, module imports, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey syntax and has no KeyR integration yet.

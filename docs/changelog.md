@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.4.0] - 2026-12-05
+
+- `keyrscript.csproj`, `tests/native/`: moved to .NET 10 LTS because .NET 8 reached end of support; users still receive a self-contained executable.
+- `keyrscript.csproj`, `WindowsLoop.cs`, `WindowsHost.cs`: removed the Windows Forms dependency, added a hidden native Windows message loop with async continuation dispatch, and enabled runtime trimming. Self-contained executable reduced from 68.3 MiB to about 10.8 MiB.
+- `Keys.cs`, `WindowsInput.cs`: preserved existing key names using a local virtual-key enum without the desktop framework.
+- `WindowsDesktop.cs`: added native Unicode clipboard and cursor calls, bounded clipboard contention retries, ownership-safe memory transfer, and a 32 MiB text limit. Invalid text is rejected before clearing the clipboard.
+- `tests/`: async sleep resumption, existing language/cancellation regressions, and native text-memory checks pass. Full clipboard integration and foreground input are still unverified; isolated clipboard testing was denied by Windows. No user clipboard data was changed by tests.
+
 ## [v0.3.0] - 2026-12-05
 
 - `Arithmetic.cs`, `Script.cs`, `WindowsHost.cs`: added `calc` expressions, functions with parameters/local variables, `call`, `return`, `while`, `else`, ordered comparisons, `break`, and `continue`. Existing string syntax remains supported.
