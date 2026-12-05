@@ -1,0 +1,6 @@
+# Runs once, then exits.
+let name "world"
+print "Hello ${name}"
+repeat 2 {
+  print "KeyRScript is running"
+}

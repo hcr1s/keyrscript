@@ -1,0 +1,4 @@
+# Keep running and type a greeting when Ctrl+Alt+G is pressed.
+hotkey Ctrl+Alt+G {
+  send "Hello from KeyRScript!"
+}
