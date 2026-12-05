@@ -6,7 +6,7 @@ Scripts are UTF-8 `.krs` text files. Each nonempty line is one statement. `#` be
 | --- | --- |
 | `let name "value"` | Set a string variable. Use `${name}` in later arguments. |
 | `print "text"` | Write to standard output. |
-| `send "text"` | Type literal text into the foreground app. |
+| `send "text"` | Type text into the foreground app using Windows Forms SendKeys. Some Unicode controls and elevated apps will not accept it. |
 | `sleep 500` | Wait milliseconds, from 0 to 3,600,000. |
 | `move 100 200` | Move the cursor to screen coordinates. |
 | `click` | Left click at the cursor. |

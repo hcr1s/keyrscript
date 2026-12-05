@@ -77,6 +77,7 @@ public sealed class WindowsHost : Form
                 {
                     case "let": _variables[args[0]] = args[1]; break;
                     case "print": Console.WriteLine(args[0]); break;
+                    // shortcut: SendKeys cannot target elevated apps or every Unicode control, upgrade to SendInput for broad text input.
                     case "send": SendKeys.SendWait(EscapeSendKeys(args[0])); break;
                     case "sleep": await Task.Delay(ParseInt(args[0], statement.Line, 0, 3_600_000)); break;
                     case "click":

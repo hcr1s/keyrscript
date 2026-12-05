@@ -6,9 +6,12 @@ dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSi
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
 $exe = Join-Path $publish 'keyrscript.exe'
 $output = & $exe $example
-if ($LASTEXITCODE -ne 0 -or $output[0] -ne 'Hello world' -or $output.Count -ne 3) { throw 'Runtime smoke check failed.' }
+if ($LASTEXITCODE -ne 0 -or $output[0] -ne 'Hello world' -or $output[3] -ne 'Condition matched' -or $output.Count -ne 4) { throw 'Runtime smoke check failed.' }
 $checked = & $exe --check $example
 if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Parser smoke check failed.' }
+$hotkey = Join-Path $PSScriptRoot '..\examples\hotkey.krs'
+$checked = & $exe --check $hotkey
+if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Hotkey syntax check failed.' }
 $invalid = Join-Path $env:TEMP ('keyrscript-invalid-' + [guid]::NewGuid().ToString('N') + '.krs')
 try {
     Set-Content -LiteralPath $invalid -Value 'repeat 2 {'

@@ -4,3 +4,6 @@ print "Hello ${name}"
 repeat 2 {
   print "KeyRScript is running"
 }
+if ${name} == "world" {
+  print "Condition matched"
+}
