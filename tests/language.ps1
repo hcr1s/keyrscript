@@ -1,0 +1,200 @@
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\publish\keyrscript.exe'))
+if (-not (Test-Path -LiteralPath $exe)) { throw 'Run tests/smoke.ps1 first to publish the executable.' }
+$script:passed = 0
+
+function Invoke-Script([string]$Name, [string]$Source, [switch]$Check) {
+    $path = Join-Path ([IO.Path]::GetTempPath()) ('keyrscript-language-' + [guid]::NewGuid().ToString('N') + '.krs')
+    $process = New-Object System.Diagnostics.Process
+    $started = $false
+    try {
+        [IO.File]::WriteAllText($path, $Source, (New-Object System.Text.UTF8Encoding($false)))
+        $process.StartInfo.FileName = $exe
+        $process.StartInfo.Arguments = $(if ($Check) { '--check ' } else { '' }) + '"' + $path + '"'
+        $process.StartInfo.UseShellExecute = $false
+        $process.StartInfo.CreateNoWindow = $true
+        $process.StartInfo.RedirectStandardOutput = $true
+        $process.StartInfo.RedirectStandardError = $true
+        $started = $process.Start()
+        if (-not $started) { throw "$Name could not start." }
+        $stdout = $process.StandardOutput.ReadToEndAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $process.WaitForExit(10000)) { throw "$Name exceeded the 10-second limit." }
+        if (-not [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($stdout, $stderr), 1000)) {
+            throw "$Name output did not close after process exit."
+        }
+        [pscustomobject]@{
+            Code = $process.ExitCode
+            Out = $stdout.Result.Replace("`r`n", "`n").TrimEnd([char[]]"`r`n")
+            Err = $stderr.Result.Replace("`r`n", "`n").TrimEnd([char[]]"`r`n")
+        }
+    } finally {
+        try {
+            if ($started -and -not $process.HasExited) { $process.Kill(); [void]$process.WaitForExit(1000) }
+        } finally {
+            $process.Dispose()
+            Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Assert-Output([string]$Name, [string]$Source, [string]$Expected) {
+    $result = Invoke-Script $Name $Source
+    if ($result.Code -ne 0 -or $result.Err -ne '' -or $result.Out -cne $Expected.Replace("`r`n", "`n")) {
+        throw "$Name failed (exit $($result.Code)). Expected '$Expected'; received '$($result.Out)'; stderr '$($result.Err)'."
+    }
+    $script:passed++
+}
+
+function Assert-Error([string]$Name, [string]$Source, [switch]$Check) {
+    $result = Invoke-Script $Name $Source -Check:$Check
+    if ($result.Code -eq 0 -or $result.Err -notmatch 'Line [0-9]+:') {
+        throw "$Name did not produce a nonzero exit and source diagnostic (exit $($result.Code), stderr '$($result.Err)')."
+    }
+    $script:passed++
+}
+
+Assert-Output 'Existing example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\hello.krs'))) "Hello world`nKeyRScript is running`nKeyRScript is running`nCondition matched"
+
+Assert-Output 'Arithmetic precedence and variables' @'
+let count 4
+calc total (count + 1) * 2 - 3 / 2
+print "${total}"
+calc remainder 8 % 3
+print "${remainder}"
+calc signed -(-2) + +3
+print "${signed}"
+calc fraction 0.5 + 1.25
+print "${fraction}"
+'@ "8.5`n2`n5`n1.75"
+
+Assert-Output 'Functions, forward calls, and local scope' @'
+let shared "global"
+call greet "Ada"
+print "${shared}"
+function greet name {
+  print "${name}:${shared}"
+  let shared "local"
+  call nested
+  print "${shared}"
+  return
+  print "unreachable"
+}
+function nested {
+  print "${shared}"
+}
+'@ "Ada:global`nglobal`nlocal`nglobal"
+
+Assert-Output 'While, continue, and break' @'
+let i 0
+let total 0
+while ${i} < 6 {
+  calc i i + 1
+  if ${i} == 3 {
+    continue
+  }
+  if ${i} >= 5 {
+    break
+  }
+  calc total total + i
+}
+print "${i}:${total}"
+'@ '5:7'
+
+Assert-Output 'Else and comparison branches' @'
+if "same" != "same" {
+  print "wrong"
+}
+else {
+  print "fallback"
+}
+if 2 <= 2 {
+  print "equal"
+}
+else {
+  print "wrong"
+}
+if 3 > 2 {
+  print "greater"
+}
+'@ "fallback`nequal`ngreater"
+
+Assert-Output 'Quoted braces and comments stay literal' @'
+print "{"
+print "}"
+let brace "{"
+print "${brace}"
+print "#literal" # comment
+'@ "{`n}`n{`n#literal"
+
+Assert-Output 'Return unwinds nested loops' @'
+call once
+print "done"
+function once {
+  repeat 3 {
+    print "once"
+    return
+  }
+}
+'@ "once`ndone"
+
+Assert-Error 'Unknown function' 'call missing' -Check
+Assert-Error 'Function argument count' @'
+function greet name {
+  print "${name}"
+}
+call greet
+'@ -Check
+Assert-Error 'Malformed arithmetic' 'calc result (2 + )' -Check
+Assert-Output 'Unquoted trailing comment' "calc value 1+2# trailing comment`nprint `${value}" '3'
+$checked = Invoke-Script 'Arithmetic syntax is separate from execution' 'calc result 1 / 0' -Check
+if ($checked.Code -ne 0 -or $checked.Out -ne 'Syntax OK' -or $checked.Err -ne '') { throw 'Syntax checking evaluated arithmetic.' }
+$script:passed++
+Assert-Error 'Division by zero' 'calc result 1 / 0'
+Assert-Error 'Modulo by zero' 'calc result 1 % 0'
+Assert-Error 'Nonnumeric arithmetic variable' "let word text`ncalc result word + 1"
+Assert-Error 'Unknown variable' 'print "${missing}"'
+Assert-Error 'Break outside a loop' 'break' -Check
+Assert-Error 'Continue outside a loop' 'continue' -Check
+Assert-Error 'Return outside a function' 'return' -Check
+Assert-Error 'Break cannot escape a function' @'
+function stop {
+  break
+}
+repeat 2 {
+  call stop
+}
+'@ -Check
+Assert-Error 'Function recursion is bounded' @'
+function recurse {
+  call recurse
+}
+call recurse
+'@
+
+Assert-Error 'Orphan else' "else {`n}" -Check
+Assert-Error 'Duplicate parameter names ignore case' "function duplicate name Name {`n}" -Check
+Assert-Error 'Duplicate function names ignore case' "function duplicate {`n}`nfunction Duplicate {`n}" -Check
+Assert-Error 'Bare opening brace' '{' -Check
+Assert-Error 'Arithmetic result must stay finite' 'calc result 1e308 * 1e308'
+
+Assert-Output 'String equality and numeric ordering stay distinct' @'
+if 02 == 2 {
+  print "wrong"
+}
+else {
+  print "different strings"
+}
+if 02 <= 2 {
+  print "same numeric value"
+}
+if "Ada" != "ada" {
+  print "case sensitive"
+}
+'@ "different strings`nsame numeric value`ncase sensitive"
+
+Assert-Error 'Expression nesting is bounded' ('calc result ' + ('(' * 65) + '1' + (')' * 65)) -Check
+Assert-Error 'Unary expression nesting is bounded' ('calc result ' + ('-' * 65) + '1') -Check
+
+Write-Output "KeyRScript language checks passed ($script:passed cases)."

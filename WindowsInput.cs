@@ -128,8 +128,10 @@ internal static class WindowsInput
         throw new InvalidOperationException("Release the hotkey before its actions can run.");
     }
 
-    internal static void SendChord(Keys[] keys)
+    internal static void SendChord(Keys[] keys, IReadOnlySet<Keys> heldKeys)
     {
+        keys = keys.Where(key => !heldKeys.Contains(key)).ToArray();
+        if (keys.Length == 0) return;
         var events = keys.Select(key => KeyEvent((ushort)key, 0, 0))
             .Concat(keys.Reverse().Select(key => KeyEvent((ushort)key, 0, KeyUp))).ToArray();
         try { Send(events); }

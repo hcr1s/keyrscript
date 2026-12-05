@@ -24,7 +24,7 @@ internal static class Program
             if (check) { Console.WriteLine("Syntax OK"); return 0; }
             using var host = new WindowsHost(script);
             host.Run();
-            return 0;
+            return host.ExitCode;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or ScriptException)
         {

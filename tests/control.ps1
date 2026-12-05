@@ -1,0 +1,54 @@
+$ErrorActionPreference = 'Stop'
+Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public static class ScriptControlProbe {
+    private delegate bool EnumProc(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc callback, IntPtr data);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int length);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wparam, IntPtr lparam);
+    public static IntPtr Find(int pid) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hwnd, data) => {
+            uint owner;
+            GetWindowThreadProcessId(hwnd, out owner);
+            var title = new StringBuilder(128);
+            GetWindowText(hwnd, title, title.Capacity);
+            if (owner == pid && title.ToString() == "KeyRScript") { found = hwnd; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+}
+'@
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\publish\keyrscript.exe'))
+foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000')) {
+    $path = Join-Path $env:TEMP ('keyrscript-control-' + [guid]::NewGuid().ToString('N') + '.krs')
+    $process = New-Object Diagnostics.Process
+    $started = $false
+    try {
+        [IO.File]::WriteAllText($path, "hotkey Ctrl+Alt+F11 {`n  exit`n}`nprint ready`n" + $body)
+        $process.StartInfo.FileName = $exe
+        $process.StartInfo.Arguments = '"' + $path + '"'
+        $process.StartInfo.UseShellExecute = $false
+        $process.StartInfo.CreateNoWindow = $true
+        $process.StartInfo.RedirectStandardOutput = $true
+        $process.StartInfo.RedirectStandardError = $true
+        $started = $process.Start()
+        $ready = $process.StandardOutput.ReadLineAsync()
+        $stderr = $process.StandardError.ReadToEndAsync()
+        if (-not $ready.Wait(5000) -or $ready.Result -ne 'ready') { throw 'Script did not register the stop hotkey and start.' }
+        $window = [ScriptControlProbe]::Find($process.Id)
+        if ($window -eq [IntPtr]::Zero) { throw 'Script message window was not found.' }
+        if (-not [ScriptControlProbe]::PostMessage($window, 0x0312, [IntPtr]1, [IntPtr]::Zero)) { throw 'Stop message failed.' }
+        if (-not $process.WaitForExit(3000)) { throw 'Stop hotkey did not interrupt the busy script.' }
+        if (-not $stderr.Wait(1000) -or $stderr.Result -ne '' -or $process.ExitCode -ne 0) { throw 'Interrupted script did not exit cleanly.' }
+    } finally {
+        if ($started -and -not $process.HasExited) { $process.Kill(); [void]$process.WaitForExit(1000) }
+        $process.Dispose()
+        Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
+    }
+}
+Write-Output 'KeyRScript stop-message checks passed (busy loop and sleep).'

@@ -22,17 +22,17 @@ if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Parser smoke chec
 $hotkey = Join-Path $PSScriptRoot '..\examples\hotkey.krs'
 $checked = & $exe --check $hotkey
 if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Hotkey syntax check failed.' }
-$input = Join-Path $env:TEMP ('keyrscript-input-' + [guid]::NewGuid().ToString('N') + '.krs')
+$inputScript = Join-Path $env:TEMP ('keyrscript-input-' + [guid]::NewGuid().ToString('N') + '.krs')
 try {
-    Set-Content -LiteralPath $input -Value @('keydown ShiftKey', 'keyup ShiftKey', 'key Ctrl+Alt+G')
-    $checked = & $exe --check $input
+    Set-Content -LiteralPath $inputScript -Value @('keydown ShiftKey', 'keyup ShiftKey', 'key Ctrl+Alt+G')
+    $checked = & $exe --check $inputScript
     if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Input syntax check failed.' }
-    Set-Content -LiteralPath $input -Value 'key Ctrl+NotAKey'
+    Set-Content -LiteralPath $inputScript -Value 'key Ctrl+NotAKey'
     $ErrorActionPreference = 'Continue'
-    $errorText = & $exe --check $input 2>&1
+    $errorText = & $exe --check $inputScript 2>&1
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -eq 0 -or "$errorText" -notmatch "Line 1: Invalid key 'NotAKey'") { throw 'Invalid key was not rejected.' }
-} finally { Remove-Item -LiteralPath $input -ErrorAction SilentlyContinue }
+} finally { Remove-Item -LiteralPath $inputScript -ErrorAction SilentlyContinue }
 $invalid = Join-Path $env:TEMP ('keyrscript-invalid-' + [guid]::NewGuid().ToString('N') + '.krs')
 try {
     Set-Content -LiteralPath $invalid -Value 'repeat 2 {'
