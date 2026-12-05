@@ -2,16 +2,37 @@ $ErrorActionPreference = 'Stop'
 $project = Join-Path $PSScriptRoot '..\keyrscript.csproj'
 $example = Join-Path $PSScriptRoot '..\examples\hello.krs'
 $publish = Join-Path $PSScriptRoot '..\publish'
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o $publish | Out-Null
+dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o $publish | Out-Null
 if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
 $exe = Join-Path $publish 'keyrscript.exe'
-$output = & $exe $example
+$isolated = Join-Path $env:TEMP ('keyrscript-' + [guid]::NewGuid().ToString('N') + '.exe')
+try {
+    Copy-Item -LiteralPath $exe -Destination $isolated
+    $output = & $isolated $example
+} finally { Remove-Item -LiteralPath $isolated -ErrorAction SilentlyContinue }
 if ($LASTEXITCODE -ne 0 -or $output[0] -ne 'Hello world' -or $output[3] -ne 'Condition matched' -or $output.Count -ne 4) { throw 'Runtime smoke check failed.' }
+$exitScript = Join-Path $env:TEMP ('keyrscript-exit-' + [guid]::NewGuid().ToString('N') + '.krs')
+try {
+    Set-Content -LiteralPath $exitScript -Value @('print "before"', 'exit', 'print "after"')
+    $output = & $exe $exitScript
+    if ($LASTEXITCODE -ne 0 -or "$output" -ne 'before') { throw 'Exit statement did not stop execution.' }
+} finally { Remove-Item -LiteralPath $exitScript -ErrorAction SilentlyContinue }
 $checked = & $exe --check $example
 if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Parser smoke check failed.' }
 $hotkey = Join-Path $PSScriptRoot '..\examples\hotkey.krs'
 $checked = & $exe --check $hotkey
 if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Hotkey syntax check failed.' }
+$input = Join-Path $env:TEMP ('keyrscript-input-' + [guid]::NewGuid().ToString('N') + '.krs')
+try {
+    Set-Content -LiteralPath $input -Value @('keydown ShiftKey', 'keyup ShiftKey', 'key Ctrl+Alt+G')
+    $checked = & $exe --check $input
+    if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Input syntax check failed.' }
+    Set-Content -LiteralPath $input -Value 'key Ctrl+NotAKey'
+    $ErrorActionPreference = 'Continue'
+    $errorText = & $exe --check $input 2>&1
+    $ErrorActionPreference = 'Stop'
+    if ($LASTEXITCODE -eq 0 -or "$errorText" -notmatch "Line 1: Invalid key 'NotAKey'") { throw 'Invalid key was not rejected.' }
+} finally { Remove-Item -LiteralPath $input -ErrorAction SilentlyContinue }
 $invalid = Join-Path $env:TEMP ('keyrscript-invalid-' + [guid]::NewGuid().ToString('N') + '.krs')
 try {
     Set-Content -LiteralPath $invalid -Value 'repeat 2 {'

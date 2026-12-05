@@ -11,6 +11,7 @@ public sealed class WindowsHost : Form
     private readonly Script _script;
     private readonly Dictionary<int, Statement> _hotkeys = new();
     private readonly Dictionary<string, string> _variables = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<Keys> _heldKeys = new();
     private bool _busy;
 
     public WindowsHost(Script script)
@@ -23,6 +24,8 @@ public sealed class WindowsHost : Form
 
     public void Run() => Application.Run(this);
 
+    protected override bool ShowWithoutActivation => true;
+
     protected override async void OnShown(EventArgs e)
     {
         base.OnShown(e);
@@ -33,7 +36,7 @@ public sealed class WindowsHost : Form
             int id = 1;
             foreach (var statement in _script.Statements.Where(s => s.Command == "hotkey"))
             {
-                var (modifiers, key) = ParseHotkey(statement);
+                var (modifiers, key) = WindowsInput.ParseHotkey(statement.Arguments[0], statement.Line);
                 if (!RegisterHotKey(Handle, id, modifiers, key)) throw new ScriptException(statement.Line, "Hotkey could not be registered (in use or invalid).");
                 _hotkeys.Add(id++, statement);
             }
@@ -41,6 +44,7 @@ public sealed class WindowsHost : Form
             _busy = false;
             if (_hotkeys.Count == 0) Close();
         }
+        catch (ScriptExitException) { Close(); }
         catch (Exception ex) { Fail(ex); }
     }
 
@@ -57,7 +61,12 @@ public sealed class WindowsHost : Form
     private async Task RunHotkeyAsync(Statement statement)
     {
         _busy = true;
-        try { await ExecuteAsync(statement.Body); }
+        try
+        {
+            await WindowsInput.WaitForReleaseAsync(WindowsInput.ParseChord(statement.Arguments[0], statement.Line));
+            await ExecuteAsync(statement.Body);
+        }
+        catch (ScriptExitException) { Close(); }
         catch (Exception ex) { Fail(ex); }
         finally { _busy = false; }
     }
@@ -65,6 +74,7 @@ public sealed class WindowsHost : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         foreach (int id in _hotkeys.Keys) UnregisterHotKey(Handle, id);
+        foreach (Keys key in _heldKeys) try { WindowsInput.SendKey(key, false); } catch { }
         base.OnFormClosed(e);
     }
 
@@ -77,12 +87,21 @@ public sealed class WindowsHost : Form
                 {
                     case "let": _variables[args[0]] = args[1]; break;
                     case "print": Console.WriteLine(args[0]); break;
-                    // shortcut: SendKeys cannot target elevated apps or every Unicode control, upgrade to SendInput for broad text input.
-                    case "send": SendKeys.SendWait(EscapeSendKeys(args[0])); break;
+                    case "exit": throw new ScriptExitException();
+                    case "send": WindowsInput.SendText(args[0]); break;
+                    case "key": WindowsInput.SendChord(WindowsInput.ParseChord(args[0], statement.Line)); break;
+                    case "keydown":
+                        var down = WindowsInput.ParseKey(args[0], statement.Line);
+                        if (_heldKeys.Add(down)) WindowsInput.SendKey(down, true);
+                        break;
+                    case "keyup":
+                        var up = WindowsInput.ParseKey(args[0], statement.Line);
+                        WindowsInput.SendKey(up, false);
+                        _heldKeys.Remove(up);
+                        break;
                     case "sleep": await Task.Delay(ParseInt(args[0], statement.Line, 0, 3_600_000)); break;
                     case "click":
-                        mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
-                        mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+                        WindowsInput.Click();
                         break;
                     case "move": Cursor.Position = new System.Drawing.Point(ParseInt(args[0], statement.Line, -32768, 32767), ParseInt(args[1], statement.Line, -32768, 32767)); break;
                     case "clipboard": Clipboard.SetText(args[0]); break;
@@ -106,26 +125,6 @@ public sealed class WindowsHost : Form
     private static int ParseInt(string value, int line, int min, int max) =>
         int.TryParse(value, out int result) && result >= min && result <= max ? result : throw new ScriptException(line, $"Expected an integer from {min} to {max}.");
 
-    private static (uint, uint) ParseHotkey(Statement statement)
-    {
-        uint modifiers = 0;
-        string[] parts = statement.Arguments[0].Split('+');
-        foreach (string part in parts[..^1])
-            modifiers |= part.ToLowerInvariant() switch
-            {
-                "ctrl" or "control" => 0x0002u, "alt" => 0x0001u, "shift" => 0x0004u, "win" => 0x0008u,
-                _ => throw new ScriptException(statement.Line, $"Unknown modifier '{part}'.")
-            };
-        if (parts.Length == 0 || !Enum.TryParse<Keys>(parts[^1], true, out var key) || key == Keys.None)
-            throw new ScriptException(statement.Line, "Invalid hotkey key.");
-        return (modifiers | 0x4000, (uint)key);
-    }
-
-    private static string EscapeSendKeys(string value) => string.Concat(value.Select(c => c switch
-    {
-        '{' => "{{}", '}' => "{}}", '+' => "{+}", '^' => "{^}", '%' => "{%}", '~' => "{~}", '(' => "{(}", ')' => "{)}", _ => c.ToString()
-    }));
-
     private void Fail(Exception ex)
     {
         Console.Error.WriteLine(ex.Message);
@@ -139,6 +138,4 @@ public sealed class WindowsHost : Form
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr window, int id);
 
-    [DllImport("user32.dll")]
-    private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
 }

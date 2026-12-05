@@ -14,12 +14,12 @@ dotnet run --project keyrscript.csproj -- --check examples/hotkey.krs
 To make a standalone executable:
 
 ```powershell
-dotnet publish keyrscript.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+dotnet publish keyrscript.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
 ```
 
-Run `publish/keyrscript.exe script.krs`. Global hotkey scripts stay running until the process is stopped. Scripts have the same access to your desktop as the user account running them; read scripts before running them.
+Run `publish/keyrscript.exe script.krs`, or download the [0.2.0 preview executable](https://github.com/hcr1s/keyrscript/releases/tag/v0.2.0). Global hotkey scripts stay running until the process is stopped. Scripts have the same access to your desktop as the user account running them; read scripts before running them.
 
-The self-contained Windows executable is currently about **153 MB** because it bundles the .NET desktop runtime. A framework-dependent build is smaller but requires the .NET 8 Desktop Runtime. Reducing the downloadable size is an open requirement before a general release.
+The compressed self-contained Windows executable is currently about **68 MiB** because it bundles the .NET desktop runtime. A framework-dependent build is smaller but requires the .NET 8 Desktop Runtime. Reducing the downloadable size remains an open requirement before a general release.
 
 ## Language
 
@@ -28,4 +28,4 @@ See the [roadmap](docs/roadmap.md) for language and KeyR integration work.
 
 ## Project
 
-MIT licensed. Issues and contributions are welcome. Run the [smoke check](tests/smoke.ps1) after changes.
+MIT licensed. Issues and contributions are welcome. Run the [smoke check](tests/smoke.ps1) after changes. On an interactive Windows desktop, run the [foreground input check](tests/input-harness.ps1) after publishing; it opens and closes its own test window.

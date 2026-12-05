@@ -1,13 +1,13 @@
 # Roadmap
 
-This repository is at 0.1.0. The language is free and open source. The proposed paid KeyR extension is an editor and workflow product, not a fee to execute scripts.
+This repository is at 0.2.0. The language is free and open source. The proposed paid KeyR extension is an editor and workflow product, not a fee to execute scripts.
 
 ## Language milestones
 
-1. Make input dependable: Unicode `SendInput`, key up/down and modifiers, click variants, wheel and drag, foreground targeting, hotkey cancellation, and hardware checks.
+1. Make input dependable: Unicode `SendInput` and key up/down are in place; add click variants, wheel and drag, foreground targeting, hotkey cancellation, and broader hardware checks.
 2. Grow the language: typed values, arithmetic and Boolean expressions, functions, local scope, `else`, loops with cancellation, files and modules, structured errors, and a stable grammar.
 3. Add automation APIs: hotstrings, window/control discovery and actions, clipboard reads, image/pixel search, timers, process and file operations. Define explicit trust and consent for scripts that can run programs or modify files.
-4. Make it genuinely lightweight: replace or trim the 153 MB self-contained .NET desktop bundle, then publish signed Windows builds and measured startup/memory results.
+4. Make it genuinely lightweight: replace or trim the roughly 68 MiB compressed self-contained .NET desktop bundle, then publish signed Windows builds and measured startup/memory results.
 5. Add tooling: formatter, machine-readable diagnostics, source maps and a debugger protocol. Stabilize the language and version compatibility before 1.0.
 
 ## KeyR extension milestones

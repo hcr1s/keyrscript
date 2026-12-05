@@ -4,6 +4,8 @@ namespace KeyRScript;
 
 public sealed class ScriptException(int line, string message) : Exception($"Line {line}: {message}");
 
+internal sealed class ScriptExitException : Exception;
+
 public sealed record Statement(string Command, string[] Arguments, IReadOnlyList<Statement> Body, int Line);
 
 public sealed class Script
@@ -12,7 +14,8 @@ public sealed class Script
     {
         ["let"] = 2, ["send"] = 1, ["sleep"] = 1, ["print"] = 1,
         ["click"] = 0, ["move"] = 2, ["clipboard"] = 1, ["run"] = 1,
-        ["repeat"] = 1, ["if"] = 3, ["hotkey"] = 1
+        ["repeat"] = 1, ["if"] = 3, ["hotkey"] = 1, ["exit"] = 0,
+        ["key"] = 1, ["keydown"] = 1, ["keyup"] = 1
     };
 
     public IReadOnlyList<Statement> Statements { get; }
@@ -51,8 +54,11 @@ public sealed class Script
             if (command == "let" && !System.Text.RegularExpressions.Regex.IsMatch(arguments[0], "^[A-Za-z_][A-Za-z_0-9]*$"))
                 throw new ScriptException(lineNumber, "Invalid variable name.");
             if (command == "hotkey" && frames.Count != 0) throw new ScriptException(lineNumber, "Hotkeys must be at the top level.");
+            if (command is "key" or "hotkey") WindowsInput.ParseChord(arguments[0], lineNumber);
+            if (command is "keydown" or "keyup") WindowsInput.ParseKey(arguments[0], lineNumber);
             if (opens)
             {
+                if (frames.Count >= 64) throw new ScriptException(lineNumber, "Blocks cannot nest more than 64 levels.");
                 var body = new List<Statement>();
                 frames.Push((command, arguments, current, body, lineNumber));
                 current = body;
