@@ -1,0 +1,296 @@
+#include "language.hpp"
+#include "desktop.hpp"
+#include <shellapi.h>
+#include <objbase.h>
+#include <atomic>
+#include <algorithm>
+#include <charconv>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <iterator>
+
+namespace senda {
+namespace {
+std::atomic<bool> interrupted{false};
+BOOL WINAPI consoleControl(DWORD event) {
+    if (event != CTRL_C_EVENT && event != CTRL_BREAK_EVENT) return FALSE;
+    interrupted.store(true);
+    return TRUE;
+}
+enum class Flow { exit, returning, breaking, continuing };
+
+void output(const std::string& text, bool error = false) {
+    HANDLE handle = GetStdHandle(error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+    DWORD mode = 0;
+    if (GetConsoleMode(handle, &mode)) {
+        auto value = wide(text + "\n");
+        size_t offset = 0;
+        while (offset < value.size()) {
+            DWORD written = 0;
+            DWORD count = static_cast<DWORD>(std::min<size_t>(value.size() - offset, 16384));
+            if (!WriteConsoleW(handle, value.data() + offset, count, &written, nullptr) || !written)
+                throw std::runtime_error("Cannot write console output.");
+            offset += written;
+        }
+    } else {
+        FILE* file = error ? stderr : stdout;
+        if (fwrite(text.data(), 1, text.size(), file) != text.size() || fputc('\n', file) == EOF || fflush(file) == EOF)
+            throw std::runtime_error("Cannot write output.");
+    }
+}
+
+int integer(std::string text, int line, int minimum, int maximum) {
+    auto first = text.find_first_not_of(" \t\r\n\v\f");
+    auto last = text.find_last_not_of(" \t\r\n\v\f");
+    if (first != std::string::npos) text = text.substr(first, last - first + 1);
+    if (text.size() > 1 && text[0] == '+' && text[1] >= '0' && text[1] <= '9') text.erase(0, 1);
+    int value = 0;
+    auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || value < minimum || value > maximum)
+        throw Error(line, "Expected an integer from " + std::to_string(minimum) + " to " + std::to_string(maximum) + ".");
+    return value;
+}
+
+class Host {
+    const std::vector<Statement>& script;
+    HWND window = nullptr;
+    std::map<int, const Statement*> hotkeys;
+    std::map<std::string, const Statement*> functions;
+    std::map<std::string, std::string> globals;
+    std::vector<std::map<std::string, std::string>> locals;
+    std::set<uint16_t> held;
+    bool busy = true;
+    unsigned steps = 0;
+
+    void pump() {
+        if (interrupted.load()) throw Flow::exit;
+        MSG message{};
+        while (PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+            if (message.message == WM_QUIT) throw Flow::exit;
+            if (message.message == WM_HOTKEY && message.hwnd == window) {
+                auto found = hotkeys.find(static_cast<int>(message.wParam));
+                if (found != hotkeys.end()) {
+                    const auto& statement = *found->second;
+                    if (statement.body.size() == 1 && statement.body[0].command == "exit") throw Flow::exit;
+                    if (!busy) {
+                        busy = true;
+                        auto keys = parseChord(statement.arguments[0], statement.line);
+                        ULONGLONG deadline = GetTickCount64() + 5000;
+                        while (std::any_of(keys.begin(), keys.end(), [](auto key) { return (GetAsyncKeyState(key) & 0x8000) != 0; })) {
+                            if (GetTickCount64() >= deadline) throw Error(statement.line, "Hotkey keys were not released within five seconds.");
+                            wait(10);
+                        }
+                        execute(statement.body);
+                        busy = false;
+                    }
+                }
+            } else {
+                TranslateMessage(&message);
+                DispatchMessageW(&message);
+            }
+            if (interrupted.load()) throw Flow::exit;
+        }
+    }
+
+    void checkpoint() {
+        if (interrupted.load()) throw Flow::exit;
+        if (++steps % 256 == 0) { pump(); Sleep(1); }
+    }
+
+    void wait(int milliseconds) {
+        ULONGLONG deadline = GetTickCount64() + static_cast<unsigned>(milliseconds);
+        do {
+            pump();
+            auto now = GetTickCount64();
+            if (now >= deadline) return;
+            DWORD delay = static_cast<DWORD>(std::min<ULONGLONG>(deadline - now, 10));
+            if (MsgWaitForMultipleObjectsEx(0, nullptr, delay, QS_ALLINPUT, MWMO_INPUTAVAILABLE) == WAIT_FAILED)
+                throw std::runtime_error("Cannot wait for Windows messages.");
+        } while (true);
+    }
+
+    std::string read(const std::string& name, int line) const {
+        auto key = lower(name);
+        if (!locals.empty()) {
+            auto local = locals.back().find(key);
+            if (local != locals.back().end()) return local->second;
+        }
+        auto global = globals.find(key);
+        if (global != globals.end()) return global->second;
+        throw Error(line, "Unknown variable '" + name + "'.");
+    }
+
+    void assign(const std::string& name, std::string value) {
+        (locals.empty() ? globals : locals.back())[lower(name)] = std::move(value);
+    }
+
+    std::string expand(const std::string& value, int line) const {
+        std::string result;
+        for (size_t position = 0; position < value.size();) {
+            if (value.compare(position, 2, "${") == 0) {
+                auto end = value.find('}', position + 2);
+                if (end != std::string::npos) {
+                    auto name = value.substr(position + 2, end - position - 2);
+                    if (isName(name)) {
+                        result += read(name, line);
+                        position = end + 1;
+                        continue;
+                    }
+                }
+            }
+            result += value[position++];
+        }
+        return result;
+    }
+
+    bool compare(const std::vector<std::string>& args, int line) const {
+        std::string left = lower(args[0]) == "clipboard" ? getClipboardText(window) : args[0];
+        if (args[1] == "==" || args[1] == "!=") return (left == args[2]) == (args[1] == "==");
+        double a = numeric(left, line, "Ordered comparisons require finite numbers.");
+        double b = numeric(args[2], line, "Ordered comparisons require finite numbers.");
+        if (args[1] == "<") return a < b;
+        if (args[1] == "<=") return a <= b;
+        if (args[1] == ">") return a > b;
+        return a >= b;
+    }
+
+    bool loopBody(const Statement& statement) {
+        checkpoint();
+        try { execute(statement.body); }
+        catch (Flow flow) {
+            if (flow == Flow::breaking) return false;
+            if (flow != Flow::continuing) throw;
+        }
+        return true;
+    }
+
+    void execute(const std::vector<Statement>& statements) {
+        for (const auto& statement : statements) {
+            checkpoint();
+            try {
+                const auto& command = statement.command;
+                auto args = statement.arguments;
+                if (command != "calc" && command != "while")
+                    for (auto& arg : args) arg = expand(arg, statement.line);
+                if (command == "let") assign(args[0], args[1]);
+                else if (command == "calc") assign(args[0], arithmetic(args[1], statement.line, [&](const auto& name) { return read(name, statement.line); }));
+                else if (command == "print") output(args[0]);
+                else if (command == "exit") throw Flow::exit;
+                else if (command == "return") throw Flow::returning;
+                else if (command == "break") throw Flow::breaking;
+                else if (command == "continue") throw Flow::continuing;
+                else if (command == "send") sendText(args[0]);
+                else if (command == "key") sendChord(parseChord(args[0], statement.line), held);
+                else if (command == "keydown") {
+                    auto key = parseKey(args[0], statement.line);
+                    if (held.insert(key).second) sendKey(key, true);
+                } else if (command == "keyup") {
+                    auto key = parseKey(args[0], statement.line);
+                    sendKey(key, false);
+                    held.erase(key);
+                } else if (command == "sleep") wait(integer(args[0], statement.line, 0, 3600000));
+                else if (command == "click") click();
+                else if (command == "move") moveCursor(integer(args[0], statement.line, -32768, 32767), integer(args[1], statement.line, -32768, 32767));
+                else if (command == "clipboard") setClipboardText(window, args[0]);
+                else if (command == "run") {
+                    if (args[0].find('\0') != std::string::npos) throw std::runtime_error("Launch target cannot contain NUL.");
+                    auto target = wide(args[0]);
+                    auto result = reinterpret_cast<INT_PTR>(ShellExecuteW(window, nullptr, target.c_str(), nullptr, nullptr, SW_SHOWNORMAL));
+                    if (result <= 32) throw std::runtime_error("Cannot open launch target (Windows error " + std::to_string(result) + ").");
+                } else if (command == "repeat") {
+                    int count = integer(args[0], statement.line, 0, 10000);
+                    for (int i = 0; i < count; ++i) if (!loopBody(statement)) break;
+                } else if (command == "while") {
+                    while (true) {
+                        auto condition = args;
+                        for (auto& arg : condition) arg = expand(arg, statement.line);
+                        if (!compare(condition, statement.line) || !loopBody(statement)) break;
+                    }
+                } else if (command == "if") {
+                    if (compare(args, statement.line)) execute(statement.body);
+                    else if (statement.hasOtherwise) execute(statement.otherwise);
+                } else if (command == "call") {
+                    if (locals.size() >= 64) throw Error(statement.line, "Function call depth cannot exceed 64.");
+                    const auto& function = *functions.at(lower(args[0]));
+                    std::map<std::string, std::string> scope;
+                    for (size_t i = 1; i < args.size(); ++i) scope.emplace(lower(function.arguments[i]), args[i]);
+                    locals.push_back(std::move(scope));
+                    try { execute(function.body); }
+                    catch (Flow flow) {
+                        locals.pop_back();
+                        if (flow != Flow::returning) throw;
+                        continue;
+                    } catch (...) { locals.pop_back(); throw; }
+                    locals.pop_back();
+                }
+            } catch (const Error&) { throw; }
+            catch (const std::exception& error) { throw Error(statement.line, error.what()); }
+        }
+    }
+
+public:
+    explicit Host(const std::vector<Statement>& source) : script(source) {
+        for (const auto& statement : script)
+            if (statement.command == "function") functions.emplace(lower(statement.arguments[0]), &statement);
+        window = CreateWindowExW(0, L"STATIC", L"Senda", 0, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        if (!window) throw std::runtime_error("Cannot create Windows message window.");
+    }
+    ~Host() {
+        for (const auto& [id, statement] : hotkeys) UnregisterHotKey(window, id);
+        for (auto key : held) try { sendKey(key, false); } catch (...) {}
+        DestroyWindow(window);
+    }
+    int run() {
+        interrupted.store(false);
+        if (!SetConsoleCtrlHandler(consoleControl, TRUE)) throw std::runtime_error("Cannot install console stop handler.");
+        struct HandlerCleanup { ~HandlerCleanup() { SetConsoleCtrlHandler(consoleControl, FALSE); } } cleanup;
+        if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)))
+            throw std::runtime_error("Cannot initialize Windows shell services.");
+        struct ComCleanup { ~ComCleanup() { CoUninitialize(); } } comCleanup;
+        try {
+            int id = 1;
+            for (const auto& statement : script) {
+                if (statement.command != "hotkey") continue;
+                auto keys = parseChord(statement.arguments[0], statement.line);
+                if (!RegisterHotKey(window, id, hotkeyModifiers(keys) | MOD_NOREPEAT, keys.back()))
+                    throw Error(statement.line, "Hotkey could not be registered (in use or invalid).");
+                hotkeys.emplace(id++, &statement);
+            }
+            execute(script);
+            busy = false;
+            while (!hotkeys.empty()) wait(10);
+        } catch (Flow flow) {
+            if (flow != Flow::exit) throw std::runtime_error("Unexpected control flow.");
+        }
+        return interrupted.load() ? 130 : 0;
+    }
+};
+}
+}
+
+int wmain(int argc, wchar_t** argv) {
+    using namespace senda;
+    constexpr auto usage = "Usage: senda <file.senda> | --check <file.senda>";
+    try {
+        if (argc == 2 && (std::wstring(argv[1]) == L"--help" || std::wstring(argv[1]) == L"-h")) { output(usage); return 0; }
+        if (argc < 2 || argc > 3) throw std::runtime_error(usage);
+        bool check = std::wstring(argv[1]) == L"--check";
+        if (check && argc != 3) throw std::runtime_error("Expected a script path after --check.");
+        if (!check && argc != 2) throw std::runtime_error(usage);
+        std::ifstream file(std::filesystem::path(argv[check ? 2 : 1]), std::ios::binary);
+        if (!file) throw std::runtime_error("Cannot open script file.");
+        std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        if (file.bad()) throw std::runtime_error("Cannot read script file.");
+        if (source.compare(0, 3, "\xef\xbb\xbf") == 0) source.erase(0, 3);
+        wide(source);
+        auto script = parse(source);
+        if (check) { output("Syntax OK"); return 0; }
+        return Host(script).run();
+    } catch (const std::exception& error) {
+        try { output(error.what(), true); } catch (...) {}
+        return 1;
+    }
+}

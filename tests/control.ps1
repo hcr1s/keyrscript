@@ -16,16 +16,16 @@ public static class ScriptControlProbe {
             GetWindowThreadProcessId(hwnd, out owner);
             var title = new StringBuilder(128);
             GetWindowText(hwnd, title, title.Capacity);
-            if (owner == pid && title.ToString() == "KeyRScript") { found = hwnd; return false; }
+            if (owner == pid && title.ToString() == "Senda") { found = hwnd; return false; }
             return true;
         }, IntPtr.Zero);
         return found;
     }
 }
 '@
-$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\publish\keyrscript.exe'))
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\publish\senda.exe'))
 foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000')) {
-    $path = Join-Path $env:TEMP ('keyrscript-control-' + [guid]::NewGuid().ToString('N') + '.krs')
+    $path = Join-Path $env:TEMP ('senda-control-' + [guid]::NewGuid().ToString('N') + '.senda')
     $process = New-Object Diagnostics.Process
     $started = $false
     try {
@@ -51,4 +51,4 @@ foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000')) {
         Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
     }
 }
-Write-Output 'KeyRScript stop-message checks passed (busy loop and sleep).'
+Write-Output 'Senda stop-message checks passed (busy loop and sleep).'

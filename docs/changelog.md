@@ -1,29 +1,34 @@
 # Changelog
 
+## [v0.5.0] - 2026-12-05
+
+- Named the language Senda and made the project documentation entirely standalone.
+- Replaced the managed interpreter with a C++20 runtime using Windows system APIs. The executable no longer bundles or requires .NET.
+- Reduced the Windows x64 executable from 11,301,654 to 558,080 bytes (545 KiB), approximately 95%. Native import checks permit only Windows system libraries, including the built-in Universal CRT on Windows 10 and later.
+- Preserved the existing language syntax and limits; examples now use `.senda`. Script file extensions are not enforced.
+- Added a native compiler build script and ported native memory checks. Updated the existing language, smoke, and cancellation tests for the new executable.
+- Passed smoke, 35 language cases, stop-message checks, native memory/boundary checks, and executable dependency inspection. Foreground input and clipboard integration remain unverified.
+- Replaced the outdated capability map with a sourced comparison against AutoHotkey v2, distinguishing partial support from absent features.
+
 ## [v0.4.0] - 2026-12-05
 
-- `keyrscript.csproj`, `tests/native/`: moved to .NET 10 LTS because .NET 8 reached end of support; users still receive a self-contained executable.
-- `keyrscript.csproj`, `WindowsLoop.cs`, `WindowsHost.cs`: removed the Windows Forms dependency, added a hidden native Windows message loop with async continuation dispatch, and enabled runtime trimming. Self-contained executable reduced from 68.3 MiB to about 10.8 MiB.
-- `Keys.cs`, `WindowsInput.cs`: preserved existing key names using a local virtual-key enum without the desktop framework.
-- `WindowsDesktop.cs`: added native Unicode clipboard and cursor calls, bounded clipboard contention retries, ownership-safe memory transfer, and a 32 MiB text limit. Invalid text is rejected before clearing the clipboard.
-- `tests/`: async sleep resumption, existing language/cancellation regressions, and native text-memory checks pass. Full clipboard integration and foreground input are still unverified; isolated clipboard testing was denied by Windows. No user clipboard data was changed by tests.
+- Moved the earlier managed runtime to .NET 10 LTS and removed its Windows Forms dependency.
+- Added a hidden native Windows message loop, runtime trimming, a local virtual-key table, and native Unicode clipboard/cursor calls. The self-contained executable decreased from 68.3 MiB to about 10.8 MiB.
+- Added bounded clipboard contention retries, ownership-safe memory transfer, and a 32 MiB text limit. Invalid text is rejected before clearing the clipboard.
+- Language, cancellation, and native text-memory checks passed. Full clipboard integration and foreground input were not verified; Windows denied an isolated clipboard test. Tests did not change user clipboard data.
 
 ## [v0.3.0] - 2026-12-05
 
-- `Arithmetic.cs`, `Script.cs`, `WindowsHost.cs`: added `calc` expressions, functions with parameters/local variables, `call`, `return`, `while`, `else`, ordered comparisons, `break`, and `continue`. Existing string syntax remains supported.
-- `WindowsHost.cs`: loops yield to Windows and stop on Ctrl+C or an exit-only hotkey, including during sleep. Function call depth is limited to 64.
-- `Program.cs`: runtime failures now return exit code 1. **Root cause:** `Main` returned zero after the host recorded an error.
-- `Script.cs`: literal braces and comments parse correctly. **Root cause:** quoted token information was lost and unquoted comment scanning was incomplete.
-- `WindowsInput.cs`: key chords preserve keys explicitly held by the script. **Root cause:** every chord released all its modifiers.
-- `tests/`: added language and stop-message checks; repaired input harness state, Unicode encoding, timeout, and child cleanup. **Root cause:** delegate-local PowerShell assignments could falsely report a successful foreground test. Earlier 0.2.0 foreground test claims are not reliable evidence.
+- Added `calc`, functions with parameters/local variables, `call`, `return`, `while`, `else`, ordered comparisons, `break`, and `continue`.
+- Made loops and sleeps responsive to Ctrl+C and exit-only hotkeys; limited function call depth to 64.
+- Fixed runtime errors returning exit code zero, quoted braces losing their literal meaning, trailing comment parsing, and key chords releasing explicitly held modifiers.
+- Added language and stop-message checks. Repaired input-harness state, Unicode encoding, timeout, and child cleanup. Earlier 0.2.0 foreground test claims are not reliable evidence because delegate-local PowerShell state could falsely report success.
 
 ## [v0.2.0] - 2026-12-05
 
-- Replaced SendKeys and mouse_event with checked Windows SendInput calls.
-- Added Unicode text, key chords, held keys, parser key validation, and hotkey release handling.
-- Compressed the self-contained Windows build to about 68 MiB and checked it without sidecar DLLs.
+- Added checked Windows `SendInput` calls, Unicode text, key chords, held keys, parser key validation, and hotkey release handling.
+- Compressed the managed self-contained Windows build to about 68 MiB and checked execution without sidecar DLLs.
 
 ## [v0.1.0] - 2026-12-05
 
-- First public parser and Windows runtime for simple automation scripts.
-- Documented syntax, examples, and AutoHotkey capability map.
+- Published the first parser and Windows runtime for simple automation scripts, with syntax documentation, examples, and an AutoHotkey capability map.

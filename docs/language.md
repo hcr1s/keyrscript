@@ -1,6 +1,6 @@
-# KeyRScript language reference (0.4.0)
+# Senda language reference (0.5.0)
 
-KeyRScript runs UTF-8 `.krs` files on Windows. Run `keyrscript script.krs` to execute a script or `keyrscript --check script.krs` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
+Senda runs UTF-8 `.senda` files on Windows. Run `senda script.senda` to execute a script or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
 ## Statements, strings, and comments
 
@@ -111,7 +111,7 @@ Hotkeys must be declared at the top level. All hotkeys are registered before top
 
 ```text
 hotkey Ctrl+Alt+G {
-  send "Hello from KeyRScript!"
+  send "Hello from Senda!"
   key Enter
 }
 
@@ -135,4 +135,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Nested parentheses and unary operators in arithmetic are limited to 64 levels.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.4.0 has string variables and numeric arithmetic conversion, but no typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, function return values, module imports, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey syntax and has no KeyR integration yet.
+Version 0.5.0 has string variables and numeric arithmetic conversion, but no typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, function return values, module imports, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey syntax.

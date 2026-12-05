@@ -8,9 +8,9 @@ public static class ForegroundProbe {
 }
 '@
 
-$exe = Join-Path $PSScriptRoot '..\publish\keyrscript.exe'
+$exe = Join-Path $PSScriptRoot '..\publish\senda.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Run tests/smoke.ps1 first to publish the executable.' }
-$scriptPath = Join-Path $env:TEMP ('keyrscript-hardware-' + [guid]::NewGuid().ToString('N') + '.krs')
+$scriptPath = Join-Path $env:TEMP ('senda-hardware-' + [guid]::NewGuid().ToString('N') + '.senda')
 $longText = ('a' * 127) + [char]::ConvertFromUtf32(0x1F600)
 $finalText = [string][char]0xE9 + [char]0x3A9
 Set-Content -LiteralPath $scriptPath -Encoding UTF8 -Value @(
@@ -27,7 +27,7 @@ Set-Content -LiteralPath $scriptPath -Encoding UTF8 -Value @(
 )
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'KeyRScript input check'
+$form.Text = 'Senda input check'
 $form.Width = 360
 $form.Height = 120
 $form.TopMost = $true
@@ -142,4 +142,4 @@ finally {
 }
 if ($state.Failure) { throw $state.Failure }
 if (-not $state.Completed -or -not $state.Passed) { throw 'Input check closed before it completed.' }
-Write-Output 'KeyRScript foreground input check passed.'
+Write-Output 'Senda foreground input check passed.'

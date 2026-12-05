@@ -1,29 +1,21 @@
-# KeyRScript
+# Senda
 
-KeyRScript is a small, free Windows automation language inspired by AutoHotkey. It is an independent open-source project and is **not** AutoHotkey compatible. The interpreter is a .NET 10 Windows application with no third-party packages. A separate KeyR extension is planned to add visual authoring, recorder conversion, and debugging tools; the language remains free.
+Senda is a small, free Windows automation language, distributed under the MIT license. It runs independently from the command line and uses its own syntax. The interpreter is written in C++20 and calls Windows APIs directly; users do not need .NET or another installed language runtime.
 
-## Start
+**Version 0.5.0 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, functions, and control flow. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
 
-Install the current [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), including runtime 10.0.15 or newer, on Windows 10 or 11, then:
+## Run a script
 
-```powershell
-dotnet run --project keyrscript.csproj -- examples/hello.krs
-dotnet run --project keyrscript.csproj -- --check examples/hotkey.krs
-```
-
-To make a standalone executable:
+Download the Windows x64 archive from [the releases page](https://github.com/hcr1s/senda/releases), extract it, then run `senda.exe` on Windows 10 or later:
 
 ```powershell
-dotnet publish keyrscript.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o publish
+.\senda.exe hello.senda
+.\senda.exe --check hello.senda
 ```
 
-Run `publish/keyrscript.exe script.krs`, or download the [0.4.0 preview executable](https://github.com/hcr1s/keyrscript/releases/tag/v0.4.0). Global hotkey scripts stay running until `exit` or Ctrl+C. Scripts have the same access to your desktop as the user account running them; read scripts before running them.
+Scripts are UTF-8 text files. `.senda` is the suggested extension; the interpreter does not require a particular extension. Hotkey scripts keep running until `exit` or Ctrl+C. Scripts run with the permissions of the account launching them, so read scripts before running them.
 
-The compressed self-contained Windows executable is about **10.8 MiB**, down from 68.3 MiB in 0.3.0. It uses a hidden native Windows message loop and a trimmed .NET runtime; Windows Forms and the desktop runtime are no longer bundled. Users do not need to install .NET. Native AOT compilation remains a possible further reduction and requires a separate C++ build toolchain.
-
-## Language
-
-Version 0.3.0 adds arithmetic, functions with parameters and local variables, while loops, and if/else:
+The 0.5.0 executable is **558,080 bytes (545 KiB)**, about **95% smaller** than the previous 11,301,654-byte managed build. It needs no installer or sidecar libraries. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt). Only the executable is needed to run scripts; the archive also includes examples, documentation, and license notices.
 
 ```text
 call greet "Ada" 3
@@ -37,18 +29,29 @@ function greet name count {
 }
 ```
 
-See [the language reference](docs/language.md) and [the AutoHotkey research map](docs/autohotkey-research.md). This is an early release with a deliberately small, documented feature set.
-See the [roadmap](docs/roadmap.md) for language and KeyR integration work.
+The [language reference](docs/language.md) describes every implemented statement, scope rule, limit, and exit code. The [examples](examples) include console-only scripts and a global hotkey script. Future language and tooling work is listed in the [roadmap](docs/roadmap.md).
 
-## Project
+## Build and contribute
 
-MIT licensed. Issues and contributions are welcome. Run these checks from the checkout on Windows:
+Build on Windows with [Zig's C++ compiler](https://ziglang.org/download/). The build recipe uses C++20 with Zig 0.17.1. The compiler is a development dependency, not something end users install:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tests/language.ps1
-powershell -NoProfile -ExecutionPolicy Bypass -File tests/control.ps1
-dotnet run --project tests/native/native-tests.csproj -c Release
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1 -Zig C:\tools\zig\zig.exe
+.\publish\senda.exe examples\hello.senda
 ```
 
-The smoke check publishes a self-contained executable. Language tests cover output and diagnostics; the control test sends a stop message to the script's own window during a busy loop and sleep. Native memory checks validate text encoding and buffer limits without opening the clipboard. Full clipboard integration and foreground input remain unverified for 0.4.0. On an available interactive desktop, run `powershell -STA -NoProfile -ExecutionPolicy Bypass -File tests/input-harness.ps1` for foreground input. It requires focus and aborts if another app takes it. The 0.3.0 harness fixes a false-pass defect in earlier versions; earlier claims of hardware validation should not be relied on.
+Run the automated checks:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke.ps1 -Zig C:\tools\zig\zig.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/language.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/control.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/standalone.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/native.ps1 -Zig C:\tools\zig\zig.exe
+```
+
+The build, smoke, and native-test scripts also accept the compiler path through `SENDA_ZIG`; otherwise they look for `zig` on PATH. The smoke check rebuilds and runs an isolated copy of the executable. Language tests cover output and diagnostics. Control tests send a stop message to the interpreter's own window during a busy loop and sleep. Native memory checks exercise text conversion and clipboard buffer limits without opening the clipboard.
+
+Foreground input needs an available interactive desktop. Run `powershell -STA -NoProfile -ExecutionPolicy Bypass -File tests/input-harness.ps1` to exercise it; the harness requires focus and aborts if another app takes it. Automated language tests do not establish compatibility with every target application. Full clipboard integration and foreground input remain separate validation requirements.
+
+Issues and contributions are welcome at [hcr1s/senda](https://github.com/hcr1s/senda). See the [changelog](docs/changelog.md) for release history and [third-party notices](THIRD_PARTY_NOTICES.md) for compiler/runtime component licenses.

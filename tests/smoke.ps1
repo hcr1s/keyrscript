@@ -1,17 +1,16 @@
+param([string]$Zig = $(if ($env:SENDA_ZIG) { $env:SENDA_ZIG } else { 'zig' }))
 $ErrorActionPreference = 'Stop'
-$project = Join-Path $PSScriptRoot '..\keyrscript.csproj'
-$example = Join-Path $PSScriptRoot '..\examples\hello.krs'
+$example = Join-Path $PSScriptRoot '..\examples\hello.senda'
 $publish = Join-Path $PSScriptRoot '..\publish'
-dotnet publish $project -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o $publish | Out-Null
-if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
-$exe = Join-Path $publish 'keyrscript.exe'
-$isolated = Join-Path $env:TEMP ('keyrscript-' + [guid]::NewGuid().ToString('N') + '.exe')
+& (Join-Path $PSScriptRoot '..\tools\build.ps1') -Zig $Zig
+$exe = Join-Path $publish 'senda.exe'
+$isolated = Join-Path $env:TEMP ('senda-' + [guid]::NewGuid().ToString('N') + '.exe')
 try {
     Copy-Item -LiteralPath $exe -Destination $isolated
     $output = & $isolated $example
 } finally { Remove-Item -LiteralPath $isolated -ErrorAction SilentlyContinue }
 if ($LASTEXITCODE -ne 0 -or $output[0] -ne 'Hello world' -or $output[3] -ne 'Condition matched' -or $output.Count -ne 4) { throw 'Runtime smoke check failed.' }
-$exitScript = Join-Path $env:TEMP ('keyrscript-exit-' + [guid]::NewGuid().ToString('N') + '.krs')
+$exitScript = Join-Path $env:TEMP ('senda-exit-' + [guid]::NewGuid().ToString('N') + '.senda')
 try {
     Set-Content -LiteralPath $exitScript -Value @('print "before"', 'exit', 'print "after"')
     $output = & $exe $exitScript
@@ -19,10 +18,10 @@ try {
 } finally { Remove-Item -LiteralPath $exitScript -ErrorAction SilentlyContinue }
 $checked = & $exe --check $example
 if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Parser smoke check failed.' }
-$hotkey = Join-Path $PSScriptRoot '..\examples\hotkey.krs'
+$hotkey = Join-Path $PSScriptRoot '..\examples\hotkey.senda'
 $checked = & $exe --check $hotkey
 if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Hotkey syntax check failed.' }
-$inputScript = Join-Path $env:TEMP ('keyrscript-input-' + [guid]::NewGuid().ToString('N') + '.krs')
+$inputScript = Join-Path $env:TEMP ('senda-input-' + [guid]::NewGuid().ToString('N') + '.senda')
 try {
     Set-Content -LiteralPath $inputScript -Value @('keydown ShiftKey', 'keyup ShiftKey', 'key Ctrl+Alt+G')
     $checked = & $exe --check $inputScript
@@ -33,7 +32,7 @@ try {
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -eq 0 -or "$errorText" -notmatch "Line 1: Invalid key 'NotAKey'") { throw 'Invalid key was not rejected.' }
 } finally { Remove-Item -LiteralPath $inputScript -ErrorAction SilentlyContinue }
-$invalid = Join-Path $env:TEMP ('keyrscript-invalid-' + [guid]::NewGuid().ToString('N') + '.krs')
+$invalid = Join-Path $env:TEMP ('senda-invalid-' + [guid]::NewGuid().ToString('N') + '.senda')
 try {
     Set-Content -LiteralPath $invalid -Value 'repeat 2 {'
     $ErrorActionPreference = 'Continue'
@@ -41,4 +40,4 @@ try {
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -eq 0 -or "$errorText" -notmatch 'Line 1: Block is missing a closing brace') { throw 'Invalid syntax was not rejected.' }
 } finally { Remove-Item -LiteralPath $invalid -ErrorAction SilentlyContinue }
-Write-Output 'KeyRScript smoke checks passed.'
+Write-Output 'Senda smoke checks passed.'

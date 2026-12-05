@@ -1,21 +1,11 @@
 # Roadmap
 
-This repository is at 0.4.0. The language is free and open source. The proposed paid KeyR extension is an editor and workflow product, not a fee to execute scripts.
+Senda 0.5.0 is a standalone, MIT-licensed Windows automation language. Its runtime, command-line interface, and language documentation remain free and open source. This roadmap is a list of priorities, not a promise of release dates or AutoHotkey compatibility.
 
-## Language milestones
+1. **Validate desktop automation.** Expand foreground input testing across applications, keyboard layouts, and privilege levels. Add clipboard integration tests that preserve the user's data. Track executable size, startup time, and memory use on more than one machine.
+2. **Finish the language foundation.** Add value-returning functions, Boolean expressions, explicit value types, collections, reusable source files, and structured error handling. Stabilize syntax and compatibility rules before 1.0.
+3. **Broaden macro actions.** Add mouse buttons, wheel, drag, relative coordinates, and input-state queries; then context-sensitive hotkeys and hotstrings.
+4. **Add automation APIs.** Window and control discovery/actions, clipboard reads into variables, timers, file/process operations, and pixel/image search are still missing. Each addition needs documented behavior, failure handling, and focused tests.
+5. **Improve tools and distribution.** Add a formatter, editor support, machine-readable diagnostics, and a debugger protocol. Publish signed builds and convenient installation options once the runtime and release checks are dependable.
 
-1. Make input dependable: Unicode `SendInput` and key up/down are in place; add click variants, wheel and drag, foreground targeting, hotkey cancellation, and broader hardware checks.
-2. Grow the language: arithmetic, functions with parameters/local scope, `else`, loops and cancellation are implemented. Next: typed values, Boolean expressions, function return values, files/modules and structured errors.
-3. Add automation APIs: hotstrings, window/control discovery and actions, clipboard reads, image/pixel search, timers, process and file operations. Define explicit trust and consent for scripts that can run programs or modify files.
-4. The trimmed self-contained runtime is about 10.8 MiB (84% smaller than 0.3.0). Next: evaluate Native AOT when a C++ toolchain is available, publish signed builds, and measure startup/memory across machines.
-5. Add tooling: formatter, machine-readable diagnostics, source maps and a debugger protocol. Stabilize the language and version compatibility before 1.0.
-
-## KeyR extension milestones
-
-1. Extend KeyR's permission model with an explicit script execution grant. Keep ordinary extension surfaces unable to execute arbitrary code. Package the free runtime with the paid extension or use a reviewed host library; do not require a separate user installation.
-2. Build an editor surface with syntax highlighting, completion, templates, validation, search, backup, import/export, and accessibility support.
-3. Convert KeyR recorded macro events to editable script actions and let scripts call KeyR's existing macro coordinator for record/play/pause/stop. Preserve timing, speed, repeats, and unsaved-macro safeguards.
-4. Add debugging: breakpoints, step/pause, variable view, action trace, target-window inspection, and clear errors. Test with real keyboard/mouse hardware and elevated/non-elevated targets.
-5. License the editor and integration tools through KeyR's existing paid-package mechanism. Keep the language runtime, CLI, syntax reference, and basic debugging protocol free.
-
-The extension implementation belongs in the KeyR repository after the runtime interface and security model are settled. KeyR currently grants macro control and UI/storage capabilities, but has no script-execution capability.
+The [AutoHotkey comparison](autohotkey-research.md) records the wider gaps. Senda has a useful core for simple scripts; it is not yet a replacement for AutoHotkey's full automation environment.

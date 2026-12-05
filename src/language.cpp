@@ -1,0 +1,313 @@
+#include "language.hpp"
+#include "desktop.hpp"
+
+#include <algorithm>
+#include <charconv>
+#include <cmath>
+#include <cstdlib>
+#include <locale.h>
+#include <string_view>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+
+namespace senda {
+
+Error::Error(int line, const std::string& message)
+    : std::runtime_error("Line " + std::to_string(line) + ": " + message) {}
+
+namespace {
+
+bool whitespace(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f'; }
+bool digit(char c) { return c >= '0' && c <= '9'; }
+bool identifierStart(char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'; }
+
+class ArithmeticParser {
+    const std::string& source_;
+    int line_;
+    const std::function<std::string(const std::string&)>& readVariable_;
+    std::size_t position_ = 0;
+
+    char current() const { return position_ < source_.size() ? source_[position_] : '\0'; }
+    void skipWhitespace() { while (position_ < source_.size() && whitespace(source_[position_])) ++position_; }
+    Error error(const std::string& message) const { return Error(line_, message); }
+    double finite(double value) const {
+        if (!std::isfinite(value)) throw error("Arithmetic result is outside the finite numeric range.");
+        return value;
+    }
+
+    double additive(int depth) {
+        double result = multiplicative(depth);
+        for (;;) {
+            skipWhitespace();
+            char op = current();
+            if (op != '+' && op != '-') return result;
+            ++position_;
+            double right = multiplicative(depth);
+            if (readVariable_) result = finite(op == '+' ? result + right : result - right);
+        }
+    }
+
+    double multiplicative(int depth) {
+        double result = unary(depth);
+        for (;;) {
+            skipWhitespace();
+            char op = current();
+            if (op != '*' && op != '/' && op != '%') return result;
+            ++position_;
+            double right = unary(depth);
+            if (!readVariable_) continue;
+            if ((op == '/' || op == '%') && right == 0) throw error("Division or remainder by zero.");
+            result = finite(op == '*' ? result * right : op == '/' ? result / right : std::fmod(result, right));
+        }
+    }
+
+    double unary(int depth) {
+        if (depth > 64) throw error("Arithmetic expressions cannot nest more than 64 levels.");
+        skipWhitespace();
+        char token = current();
+        if (token == '+' || token == '-') {
+            ++position_;
+            double value = unary(depth + 1);
+            return readVariable_ && token == '-' ? -value : value;
+        }
+        if (token == '(') {
+            ++position_;
+            double value = additive(depth + 1);
+            skipWhitespace();
+            if (current() != ')') throw error("Expected ')' in arithmetic expression.");
+            ++position_;
+            return value;
+        }
+        if (digit(token) || token == '.') return number();
+        if (identifierStart(token)) {
+            std::size_t start = position_++;
+            while (identifierStart(current()) || digit(current())) ++position_;
+            std::string name = source_.substr(start, position_ - start);
+            return readVariable_ ? numeric(readVariable_(name), line_, "Variable '" + name + "' must contain a finite number.") : 0;
+        }
+        throw error("Expected a number, variable, or '(' in arithmetic expression.");
+    }
+
+    double number() {
+        std::size_t start = position_;
+        bool digits = false;
+        while (digit(current())) { digits = true; ++position_; }
+        if (current() == '.') {
+            ++position_;
+            while (digit(current())) { digits = true; ++position_; }
+        }
+        if (!digits) throw error("Expected digits in arithmetic number.");
+        if (current() == 'e' || current() == 'E') {
+            ++position_;
+            if (current() == '+' || current() == '-') ++position_;
+            std::size_t exponent = position_;
+            while (digit(current())) ++position_;
+            if (position_ == exponent) throw error("Expected digits in arithmetic exponent.");
+        }
+        return readVariable_ ? numeric(source_.substr(start, position_ - start), line_, "Number is outside the finite numeric range.") : 0;
+    }
+
+public:
+    ArithmeticParser(const std::string& source, int line, const std::function<std::string(const std::string&)>& readVariable)
+        : source_(source), line_(line), readVariable_(readVariable) {}
+
+    double parse() {
+        double result = additive(0);
+        skipWhitespace();
+        if (position_ != source_.size()) throw error(std::string("Unexpected '") + source_[position_] + "' in arithmetic expression.");
+        return result;
+    }
+};
+
+struct Token { std::string value; bool quoted = false; };
+
+std::vector<Token> tokenize(std::string_view line, int lineNumber) {
+    std::vector<Token> result;
+    for (std::size_t i = 0; i < line.size();) {
+        if (whitespace(line[i])) { ++i; continue; }
+        if (line[i] == '#') break;
+        if (line[i] == '"') {
+            std::string value;
+            ++i;
+            bool closed = false;
+            while (i < line.size()) {
+                char c = line[i++];
+                if (c == '"') { closed = true; break; }
+                if (c == '\\') {
+                    if (i == line.size()) throw Error(lineNumber, "Incomplete escape sequence.");
+                    switch (line[i++]) {
+                        case 'n': c = '\n'; break;
+                        case 't': c = '\t'; break;
+                        case '"': c = '"'; break;
+                        case '\\': c = '\\'; break;
+                        default: throw Error(lineNumber, "Unknown escape sequence.");
+                    }
+                }
+                value += c;
+            }
+            if (!closed) throw Error(lineNumber, "Unclosed string.");
+            if (i < line.size() && !whitespace(line[i]) && line[i] != '#') throw Error(lineNumber, "Expected whitespace after a string.");
+            result.push_back({std::move(value), true});
+        } else {
+            std::size_t start = i;
+            while (i < line.size() && !whitespace(line[i]) && line[i] != '#') ++i;
+            result.push_back({std::string(line.substr(start, i - start)), false});
+        }
+    }
+    return result;
+}
+
+void validateCalls(const std::vector<Statement>& statements, const std::unordered_map<std::string, const Statement*>& functions) {
+    for (const auto& statement : statements) {
+        if (statement.command == "call") {
+            auto function = functions.find(lower(statement.arguments[0]));
+            if (function == functions.end()) throw Error(statement.line, "Unknown function.");
+            if (statement.arguments.size() != function->second->arguments.size()) throw Error(statement.line, "Wrong number of function arguments.");
+        }
+        validateCalls(statement.body, functions);
+        validateCalls(statement.otherwise, functions);
+    }
+}
+
+}
+
+std::string lower(std::string value) {
+    for (char& c : value) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return value;
+}
+
+bool isName(const std::string& value) {
+    return !value.empty() && identifierStart(value[0]) &&
+        std::all_of(value.begin() + 1, value.end(), [](char c) { return identifierStart(c) || digit(c); });
+}
+
+double numeric(const std::string& value, int line, const std::string& error) {
+    std::string_view text(value);
+    while (!text.empty() && whitespace(text.front())) text.remove_prefix(1);
+    while (!text.empty() && whitespace(text.back())) text.remove_suffix(1);
+    if (!text.empty() && text.front() == '+') {
+        text.remove_prefix(1);
+        if (text.empty() || text.front() == '+' || text.front() == '-') throw Error(line, error);
+    }
+    double result = 0;
+    auto conversion = std::from_chars(text.data(), text.data() + text.size(), result, std::chars_format::general);
+    if (conversion.ec == std::errc::result_out_of_range && conversion.ptr == text.data() + text.size()) {
+        // from_chars conflates overflow and underflow; preserve finite underflow to zero.
+        std::string input(text);
+        auto locale = _create_locale(LC_NUMERIC, "C");
+        if (!locale) throw Error(line, "Cannot initialize numeric conversion.");
+        char* end = nullptr;
+        result = _strtod_l(input.c_str(), &end, locale);
+        _free_locale(locale);
+        if (end == input.c_str() + input.size() && std::isfinite(result)) return result;
+    }
+    if (text.empty() || conversion.ec != std::errc{} || conversion.ptr != text.data() + text.size() || !std::isfinite(result))
+        throw Error(line, error);
+    return result;
+}
+
+std::string arithmetic(const std::string& expression, int line, const std::function<std::string(const std::string&)>& readVariable) {
+    double result = ArithmeticParser(expression, line, readVariable).parse();
+    char buffer[128];
+    double magnitude = std::abs(result);
+    auto format = magnitude == 0 || (magnitude >= 1e-4 && magnitude < 1e17) ? std::chars_format::fixed : std::chars_format::scientific;
+    auto converted = std::to_chars(buffer, buffer + sizeof(buffer), result, format);
+    if (converted.ec != std::errc{}) throw Error(line, "Could not format arithmetic result.");
+    std::string text(buffer, converted.ptr);
+    std::replace(text.begin(), text.end(), 'e', 'E');
+    return text;
+}
+
+std::vector<Statement> parse(const std::string& source) {
+    static const std::unordered_map<std::string, std::size_t> arity = {
+        {"let", 2}, {"send", 1}, {"sleep", 1}, {"print", 1}, {"click", 0}, {"move", 2}, {"clipboard", 1}, {"run", 1},
+        {"repeat", 1}, {"if", 3}, {"while", 3}, {"else", 0}, {"hotkey", 1}, {"exit", 0}, {"return", 0},
+        {"break", 0}, {"continue", 0}, {"key", 1}, {"keydown", 1}, {"keyup", 1}
+    };
+    std::vector<Statement> root;
+    std::vector<Statement> frames;
+    std::size_t position = source.starts_with("\xEF\xBB\xBF") ? 3 : 0;
+    int line = 0;
+    while (position < source.size()) {
+        ++line;
+        std::size_t end = source.find('\n', position);
+        if (end == std::string::npos) end = source.size();
+        auto tokens = tokenize(std::string_view(source).substr(position, end - position), line);
+        position = end == source.size() ? end : end + 1;
+        if (tokens.empty()) continue;
+        if (tokens.size() == 1 && tokens[0].value == "}" && !tokens[0].quoted) {
+            if (frames.empty()) throw Error(line, "Unexpected closing brace.");
+            Statement complete = std::move(frames.back());
+            frames.pop_back();
+            auto& current = frames.empty() ? root : frames.back().body;
+            if (complete.command == "else") {
+                current.back().otherwise = std::move(complete.body);
+                current.back().hasOtherwise = true;
+            } else current.push_back(std::move(complete));
+            continue;
+        }
+        bool opens = tokens.back().value == "{" && !tokens.back().quoted;
+        if (opens) tokens.pop_back();
+        if (tokens.empty()) throw Error(line, "Expected a block command before '{'.");
+        Statement statement;
+        statement.command = lower(tokens[0].value);
+        statement.line = line;
+        for (std::size_t i = 1; i < tokens.size(); ++i) statement.arguments.push_back(std::move(tokens[i].value));
+        const auto& command = statement.command;
+        auto& arguments = statement.arguments;
+        if (command == "function" || command == "call") {
+            if (arguments.empty()) throw Error(line, "'" + command + "' expects a function name.");
+        } else if (command == "calc") {
+            if (arguments.size() < 2) throw Error(line, "'calc' expects a name and expression.");
+            std::string expression = arguments[1];
+            for (std::size_t i = 2; i < arguments.size(); ++i) { expression += ' '; expression += arguments[i]; }
+            arguments.resize(2);
+            arguments[1] = std::move(expression);
+            arithmetic(arguments[1], line, {});
+        } else {
+            auto found = arity.find(command);
+            if (found == arity.end()) throw Error(line, "Unknown command '" + command + "'.");
+            if (arguments.size() != found->second) throw Error(line, "'" + command + "' expects " + std::to_string(found->second) + " argument(s).");
+        }
+        bool block = command == "repeat" || command == "if" || command == "while" || command == "else" || command == "hotkey" || command == "function";
+        if (block != opens) throw Error(line, block ? "Expected '{'." : "Unexpected '{'.");
+        if ((command == "if" || command == "while") && arguments[1] != "==" && arguments[1] != "!=" &&
+            arguments[1] != "<" && arguments[1] != "<=" && arguments[1] != ">" && arguments[1] != ">=")
+            throw Error(line, "Use ==, !=, <, <=, > or >= in conditions.");
+        if ((command == "let" || command == "calc" || command == "function" || command == "call") && !isName(arguments[0]))
+            throw Error(line, "Invalid variable or function name.");
+        if ((command == "hotkey" || command == "function") && !frames.empty()) throw Error(line, "'" + command + "' must be at the top level.");
+        if (command == "function") {
+            std::unordered_set<std::string> parameters;
+            for (std::size_t i = 1; i < arguments.size(); ++i)
+                if (!isName(arguments[i]) || !parameters.insert(lower(arguments[i])).second) throw Error(line, "Function parameters must be unique names.");
+        }
+        auto& current = frames.empty() ? root : frames.back().body;
+        if (command == "else" && (current.empty() || current.back().command != "if" || current.back().hasOtherwise))
+            throw Error(line, "'else' must follow an if block.");
+        if (command == "return" && std::none_of(frames.begin(), frames.end(), [](const Statement& frame) { return frame.command == "function"; }))
+            throw Error(line, "'return' is only valid inside a function.");
+        if (command == "break" || command == "continue") {
+            bool loop = false;
+            for (auto frame = frames.rbegin(); frame != frames.rend() && frame->command != "function"; ++frame)
+                if (frame->command == "repeat" || frame->command == "while") { loop = true; break; }
+            if (!loop) throw Error(line, "'" + command + "' is only valid inside a loop.");
+        }
+        if (command == "key" || command == "hotkey") parseChord(arguments[0], line);
+        if (command == "keydown" || command == "keyup") parseKey(arguments[0], line);
+        if (opens) {
+            if (frames.size() >= 64) throw Error(line, "Blocks cannot nest more than 64 levels.");
+            frames.push_back(std::move(statement));
+        } else current.push_back(std::move(statement));
+    }
+    if (!frames.empty()) throw Error(frames.back().line, "Block is missing a closing brace.");
+    std::unordered_map<std::string, const Statement*> functions;
+    for (const auto& statement : root)
+        if (statement.command == "function" && !functions.emplace(lower(statement.arguments[0]), &statement).second)
+            throw Error(statement.line, "Duplicate function name.");
+    validateCalls(root, functions);
+    return root;
+}
+
+}

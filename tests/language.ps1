@@ -1,11 +1,11 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\publish\keyrscript.exe'))
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\publish\senda.exe'))
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Run tests/smoke.ps1 first to publish the executable.' }
 $script:passed = 0
 
 function Invoke-Script([string]$Name, [string]$Source, [switch]$Check) {
-    $path = Join-Path ([IO.Path]::GetTempPath()) ('keyrscript-language-' + [guid]::NewGuid().ToString('N') + '.krs')
+    $path = Join-Path ([IO.Path]::GetTempPath()) ('senda-language-' + [char]0xE9 + [guid]::NewGuid().ToString('N') + '.senda')
     $process = New-Object System.Diagnostics.Process
     $started = $false
     try {
@@ -16,6 +16,8 @@ function Invoke-Script([string]$Name, [string]$Source, [switch]$Check) {
         $process.StartInfo.CreateNoWindow = $true
         $process.StartInfo.RedirectStandardOutput = $true
         $process.StartInfo.RedirectStandardError = $true
+        $process.StartInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
+        $process.StartInfo.StandardErrorEncoding = [Text.Encoding]::UTF8
         $started = $process.Start()
         if (-not $started) { throw "$Name could not start." }
         $stdout = $process.StandardOutput.ReadToEndAsync()
@@ -55,7 +57,7 @@ function Assert-Error([string]$Name, [string]$Source, [switch]$Check) {
     $script:passed++
 }
 
-Assert-Output 'Existing example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\hello.krs'))) "Hello world`nKeyRScript is running`nKeyRScript is running`nCondition matched"
+Assert-Output 'Existing example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\hello.senda'))) "Hello world`nSenda is running`nSenda is running`nCondition matched"
 Assert-Output 'Sleep resumes a nested function' @'
 call waitAndPrint
 print "finished"
@@ -206,4 +208,17 @@ if "Ada" != "ada" {
 Assert-Error 'Expression nesting is bounded' ('calc result ' + ('(' * 65) + '1' + (')' * 65)) -Check
 Assert-Error 'Unary expression nesting is bounded' ('calc result ' + ('-' * 65) + '1') -Check
 
-Write-Output "KeyRScript language checks passed ($script:passed cases)."
+Assert-Error 'Integer rejects mixed signs' 'sleep +-0'
+Assert-Output 'Arithmetic underflow stays finite' 'calc tiny 1e-999
+print "${tiny}"' '0'
+$unicode = [string][char]0xE9 + [char]0x3A9 + [char]::ConvertFromUtf32(0x1F600)
+Assert-Output 'UTF-8 output and Unicode script path' ('print "' + $unicode + '"') $unicode
+Assert-Error 'Numeric comparison rejects mixed signs' "if +-1 < 0 {`nprint wrong`n}"
+Assert-Output 'Whitespace and leading plus in numbers' @'
+sleep " +0 "
+let value " +1.5 "
+calc result value * 2
+print "${result}"
+'@ '3'
+
+Write-Output "Senda language checks passed ($script:passed cases)."
