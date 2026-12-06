@@ -52,7 +52,7 @@ $script = Join-Path ([IO.Path]::GetTempPath()) ('senda-é-' + [guid]::NewGuid().
 $process = New-Object Diagnostics.Process
 $started = $false
 try {
-    [IO.File]::WriteAllText($script, "^!F11::exit`nprint(`"ready`")`n")
+    [IO.File]::WriteAllText($script, "hotkey(`"^!F11`") {`n  exit()`n}`nprint(`"ready`")`n")
     $process.StartInfo.FileName = $exe
     $process.StartInfo.Arguments = '--launch "' + $script + '"'
     $process.StartInfo.UseShellExecute = $true

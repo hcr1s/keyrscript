@@ -2,7 +2,7 @@
 
 Senda is a small, free Windows automation language, distributed under the MIT license. It runs independently from the command line and uses its own syntax. The interpreter is written in C++20 and calls Windows APIs directly; users do not need .NET or another installed language runtime.
 
-**Version 0.6.4 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, functions with string return values, control flow, and reusable source files. It adds Luau-inspired calls and blocks plus familiar AHK hotkey spellings. Senda still runs its own language, not Luau or AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
+**Version 0.6.5 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, functions with string return values, control flow, and reusable source files. Senda accepts short modifier symbols inside hotkey strings while keeping its own statement and block syntax. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
 
 ## Write and run a macro
 
@@ -11,17 +11,17 @@ Download the Windows x64 archive from [the releases page](https://github.com/hcr
 Create `my-macro.senda` in a text editor, then double-click it to run without a console window. The tray icon shows the script's name. Double-click the icon to view the terminal, or right-click it for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only window with the most recent `print` output (up to 65,536 characters); closing it keeps the script running. The script below stays active until Ctrl+Alt+Q is pressed. Ctrl+Alt+G types a greeting into the focused application:
 
 ```text
-hotkey("Ctrl+Alt+G") do
+hotkey("^!g") {
   send("Hello from Senda!")
   key("Enter")
-end
+}
 
-hotkey("Ctrl+Alt+Q") do
-  exit
-end
+hotkey("^!q") {
+  exit()
+}
 ```
 
-If AHK hotkey modifiers feel more natural, the same shortcut can start with `^!g::{` and close with `}`; `^!q::exit` is a one-line exit hotkey. See [the AHK-style example](examples/hotkey-ahk.senda) and [the syntax reference](docs/language.md).
+`^` means Ctrl and `!` means Alt. The existing `hotkey Ctrl+Alt+G { ... }` form still works. A quoted chord with paired backticks, such as ``hotkey("`^!q`")``, also works. Parentheses are optional for ordinary commands; function definitions and control-flow blocks keep their Senda syntax. See the [language reference](docs/language.md).
 
 Right-click a `.senda` file and choose **Edit** to open it in Notepad. To remove the association and installed executable, double-click **Uninstall Senda.cmd**. If Windows has another app chosen for `.senda`, use **Open with → Choose another app** and select Senda once.
 
@@ -34,15 +34,15 @@ You can still run or check scripts from PowerShell:
 
 Scripts are UTF-8 text files. `.senda` is the suggested extension; the interpreter does not require a particular extension. Hotkey scripts keep running until `exit` or Ctrl+C. Scripts run with the permissions of the account launching them, so read scripts before running them.
 
-Each 0.6.4 executable is about **600 KiB** and needs no sidecar libraries. The command-line executable is roughly **95% smaller** than the previous managed build. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
+Each 0.6.5 executable is under **600 KiB** and needs no sidecar libraries. The command-line executable is roughly **95% smaller** than the previous managed build. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
 
 ```text
-local message = greet("Ada")
-print(message)
+call greet "Ada" -> message
+print "${message}"
 
-function greet(name)
+function greet name {
   return "Hello ${name}"
-end
+}
 ```
 
 The [language reference](docs/language.md) describes every implemented statement, scope rule, limit, and exit code. The [examples](examples) include console-only scripts and a global hotkey script. Run [include-demo.senda](examples/include-demo.senda) to see a function loaded from another file and its return value captured. Include paths resolve relative to the file containing the `include`, so the example also works when launched from a different directory. Future language and tooling work is listed in the [roadmap](docs/roadmap.md).

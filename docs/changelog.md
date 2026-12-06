@@ -1,10 +1,14 @@
 # Changelog
 
+## [v0.6.5] - 2026-12-06
+
+- Reverted the broad syntax changes from v0.6.4 after feedback. Function definitions, calls, assignments, and blocks use the original Senda forms again.
+- Added compact `^`, `!`, `+`, and `#` chord aliases to `hotkey` and `key`, with optional paired backticks inside quoted chords.
+- Added optional parentheses for automation and output commands, including `hotkey("^!q") { ... }`.
+
 ## [v0.6.4] - 2026-12-06
 
-- Added Luau-inspired calls, `local`/assignment syntax, `if ... then`, `while ... do`, `repeat(...) do`, `function name(...)`, and `hotkey(...) do` blocks closed by `end`.
-- Added common AHK `^`, `!`, `+`, and `#` hotkey modifiers with multiline `::{ ... }` and one-line `::action` declarations. Added `--` and semicolon comments.
-- Preserved the existing Senda command and brace forms; documented scope and expression limits for the new syntax.
+- Released broader Luau-inspired and AHK-style syntax forms. Superseded by v0.6.5 after feedback; those broader forms are no longer supported.
 
 ## [v0.6.3] - 2026-12-06
 

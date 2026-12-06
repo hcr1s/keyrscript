@@ -305,10 +305,24 @@ uint16_t parseKey(const std::string& name, int line) {
 }
 
 std::vector<uint16_t> parseChord(const std::string& chord, int line) {
+    std::string value = chord;
+    if (value.size() >= 2 && value.front() == '`' && value.back() == '`') value = value.substr(1, value.size() - 2);
+    std::string modifiers;
+    std::size_t prefix = value.find_first_not_of("^!+#");
+    if (prefix == std::string::npos) prefix = value.size();
+    for (std::size_t i = 0; i < prefix; ++i) {
+        switch (value[i]) {
+            case '^': modifiers += "Ctrl+"; break;
+            case '!': modifiers += "Alt+"; break;
+            case '+': modifiers += "Shift+"; break;
+            case '#': modifiers += "Win+"; break;
+        }
+    }
+    if (prefix) value = modifiers + value.substr(prefix);
     std::vector<std::string> parts;
     for (size_t start = 0;;) {
-        const auto end = chord.find('+', start);
-        const auto part = chord.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        const auto end = value.find('+', start);
+        const auto part = value.substr(start, end == std::string::npos ? std::string::npos : end - start);
         if (trim(part).empty() || parts.size() >= 5) throw Error(line, "Invalid key chord.");
         parts.push_back(part);
         if (end == std::string::npos) break;

@@ -311,61 +311,27 @@ Assert-Error 'Include rejects an empty path' 'include ""' -Check
 Assert-Error 'Include rejects substitution' 'include "${file}"' -Check
 Assert-Error 'Include rejects NUL' ('include "bad' + [char]0 + 'path"') -Check
 
-Assert-Output 'Lua-style calls, assignments, functions, and blocks' @'
--- Luau-style comment
-local name = "Ada"
-local count = 1
-count = count + 1
-if count >= 2 then
-  print("Hello ${name}")
-else
-  print("wrong")
-end
-function twice(value)
-  local result = value * 2
-  return result
-end
-local answer = twice(count)
-print(answer)
-print(name) -- trailing comment
-'@ "Hello Ada`n4`nAda"
+Assert-Output 'Parenthesized commands keep Senda values' @'
+let name Ada
+print("Hello")
+print("a,b#c")
+print(name)
+print("${name}")
+'@ "Hello`na,b#c`nname`nAda"
 
-Assert-Output 'Lua-style while and repeat mix with braces' @'
-local count = 0
-while count < 2 do
-  count = count + 1
-end
-repeat(2) do
-  if count == 2 then
-    print("ok")
-  end
-end
-'@ "ok`nok"
-
-$checked = Invoke-Script 'AHK modifier hotkeys and Lua-style hotkey' @'
-^!g::{
-  Send("Hello")
+$checked = Invoke-Script 'Hotkey chord aliases' @'
+hotkey("^!q") {
+  exit()
 }
-#q::exit
-^#F12::exit
-hotkey("^!F11") do
+hotkey("`^#F12`") {
   exit
-end
+}
 '@ -Check
-if ($checked.Code -ne 0 -or $checked.Out -ne 'Syntax OK') { throw "AHK/Lua hotkeys failed: $($checked.Err)" }
+if ($checked.Code -ne 0 -or $checked.Out -ne 'Syntax OK') { throw "Hotkey chord aliases failed: $($checked.Err)" }
 $script:passed++
 
-Assert-Error 'Lua block requires end' "if 1 == 1 then`n  print('x')`n}" -Check
-Assert-Error 'Parenthesized call arity' 'print("one", "two")' -Check
-Assert-Error 'Unsupported arithmetic in call is rejected' 'print(2+2)' -Check
-Assert-Error 'Nested AHK hotkeys are rejected' 'g::g::exit' -Check
-$colonHotkey = Invoke-Script 'AHK inline action can contain quoted colons' 'g::print("a::b")' -Check
-if ($colonHotkey.Code -ne 0 -or $colonHotkey.Out -ne 'Syntax OK') { throw "Quoted AHK colons failed: $($colonHotkey.Err)" }
-$script:passed++
-Assert-Error 'Unknown captured function' 'local result = missing("Ada")' -Check
-$inlineError = Invoke-Script 'AHK inline action has source line' "print(`"before`")`n^!g::unknown()" -Check
-if ($inlineError.Code -eq 0 -or $inlineError.Err -notmatch 'Line 2:') { throw "AHK inline diagnostic used the wrong line: $($inlineError.Err)" }
-$script:passed++
-Assert-Output 'Luau and AHK comments' "-- comment`n; comment`nprint(`"a--b`")-- trailing`nprint(`"c;d`") ; trailing" "a--b`nc;d"
+Assert-Error 'Duplicate shorthand modifier' "hotkey(`"^^q`") {`n  exit`n}" -Check
+Assert-Error 'Missing closing parenthesis' 'print("hello"' -Check
+Assert-Error 'Parenthesized command arity' 'print("one", "two")' -Check
 
 Write-Output "Senda language checks passed ($script:passed cases)."

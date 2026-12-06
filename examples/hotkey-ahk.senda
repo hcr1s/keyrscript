@@ -1,7 +1,0 @@
-; Familiar AHK hotkey modifiers: ^ Ctrl, ! Alt, + Shift, # Win.
-^!g::{
-  Send("Hello from Senda!")
-  key("Enter")
-}
-
-^!q::exit

@@ -1,9 +1,9 @@
 # Keep running and type a greeting when Ctrl+Alt+G is pressed.
-hotkey("Ctrl+Alt+G") do
+hotkey("^!g") {
   send("Hello from Senda!")
   key("Enter")
-end
+}
 
-hotkey("Ctrl+Alt+Q") do
-  exit
-end
+hotkey("^!q") {
+  exit()
+}
