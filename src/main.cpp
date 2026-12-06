@@ -263,28 +263,14 @@ class Host {
         (locals.empty() ? globals : locals.back())[lower(name)] = std::move(value);
     }
 
-    std::string expand(const std::string& value, int line) const {
-        std::string result;
-        for (size_t position = 0; position < value.size();) {
-            if (value.compare(position, 2, "${") == 0) {
-                auto end = value.find('}', position + 2);
-                if (end != std::string::npos) {
-                    auto name = value.substr(position + 2, end - position - 2);
-                    if (isName(name)) {
-                        result += read(name, line);
-                        position = end + 1;
-                        continue;
-                    }
-                }
-            }
-            result += value[position++];
-        }
-        return result;
+    std::string resolve(const std::string& value, ArgumentKind kind, int line) const {
+        if (kind == ArgumentKind::variable) return read(value, line);
+        return interpolate(value, kind == ArgumentKind::formatted, line,
+            [&](const auto& name) { return read(name, line); });
     }
-
     bool compare(const Statement& statement) const {
         return condition(statement.expression, statement.line,
-            [&](const auto& value) { return expand(value, statement.line); },
+            [&](const auto& value, ArgumentKind kind) { return resolve(value, kind, statement.line); },
             [&] { return getClipboardText(window); });
     }
 
@@ -304,8 +290,12 @@ class Host {
             try {
                 const auto& command = statement.command;
                 auto args = statement.arguments;
-                if (command != "calc" && command != "while" && statement.expression.empty())
-                    for (auto& arg : args) arg = expand(arg, statement.line);
+                if (command == "function" || command == "hotkey") continue;
+                if (command != "calc" && statement.expression.empty()) {
+                    size_t first = command == "let" || command == "call" || command == "winfind" || command == "winactive" ? 1 : 0;
+                    for (size_t i = first; i < args.size(); ++i)
+                        args[i] = resolve(args[i], statement.argumentKinds[i], statement.line);
+                }
                 if (command == "let") assign(args[0], args[1]);
                 else if (command == "calc") assign(args[0], arithmetic(args[1], statement.line, [&](const auto& name) { return read(name, statement.line); }));
                 else if (command == "print") output(args[0]);

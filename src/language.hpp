@@ -14,9 +14,12 @@ struct Error : std::runtime_error {
     Error(int line, const std::string& message, const std::string& source = {});
 };
 
+enum class ArgumentKind { literal, variable, formatted };
+
 struct Statement {
     std::string command;
     std::vector<std::string> arguments;
+    std::vector<ArgumentKind> argumentKinds;
     std::vector<Statement> body;
     std::vector<Statement> otherwise;
     int line = 0;
@@ -28,6 +31,10 @@ struct Statement {
 
 std::string lower(std::string value);
 bool isName(const std::string& value);
+bool isVariableName(const std::string& value);
+ArgumentKind argumentKind(const std::string& value, bool quoted, bool formatted = false);
+std::string interpolate(const std::string& value, bool formatted, int line,
+    const std::function<std::string(const std::string&)>& readVariable);
 double numeric(const std::string& value, int line, const std::string& error);
 std::string formatNumber(double value, int line);
 std::vector<Statement> parse(const std::string& source, bool checkFunctions = true);
@@ -35,7 +42,7 @@ void validateFunctions(const std::vector<Statement>& statements);
 std::string arithmetic(const std::string& expression, int line,
     const std::function<std::string(const std::string&)>& readVariable);
 bool condition(const std::string& expression, int line,
-    const std::function<std::string(const std::string&)>& expand,
+    const std::function<std::string(const std::string&, ArgumentKind)>& resolve,
     const std::function<std::string()>& readClipboard);
 
 }

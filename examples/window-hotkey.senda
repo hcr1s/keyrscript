@@ -2,7 +2,7 @@
 hotkey("^!g") {
   winwait("exe:notepad.exe", 5000)
   winfind(editor, "exe:notepad.exe")
-  winactivate("id:${editor}", 2000)
+  winactivate(f"id:{editor}", 2000)
   send("Hello from Senda!")
 }
 

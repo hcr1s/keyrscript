@@ -1,0 +1,14 @@
+# Bare names read variables; quotes mark text.
+let name "Ada"
+print(name)
+print("name")
+print(f"Hello {name}!")
+
+if name == "Ada" {
+  call greet name -> message
+  print(message)
+}
+
+function greet person {
+  return f"Welcome, {person}."
+}

@@ -123,14 +123,16 @@ public:
     }
 };
 
-struct Token { std::string value; bool quoted = false; };
+struct Token { std::string value; bool quoted = false; bool formatted = false; };
 
 std::vector<Token> tokenize(std::string_view line, int lineNumber) {
     std::vector<Token> result;
     for (std::size_t i = 0; i < line.size();) {
         if (whitespace(line[i])) { ++i; continue; }
         if (line[i] == '#') break;
-        if (line[i] == '"') {
+        bool formatted = line.substr(i, 2) == "f\"";
+        if (formatted || line[i] == '"') {
+            if (formatted) ++i;
             std::string value;
             ++i;
             bool closed = false;
@@ -151,7 +153,8 @@ std::vector<Token> tokenize(std::string_view line, int lineNumber) {
             }
             if (!closed) throw Error(lineNumber, "Unclosed string.");
             if (i < line.size() && !whitespace(line[i]) && line[i] != '#') throw Error(lineNumber, "Expected whitespace after a string.");
-            result.push_back({std::move(value), true});
+            if (formatted) interpolate(value, true, lineNumber, {});
+            result.push_back({std::move(value), true, formatted});
         } else {
             std::size_t start = i;
             while (i < line.size() && !whitespace(line[i]) && line[i] != '#') ++i;
@@ -261,6 +264,40 @@ bool isName(const std::string& value) {
         std::all_of(value.begin() + 1, value.end(), [](char c) { return identifierStart(c) || digit(c); });
 }
 
+bool isVariableName(const std::string& value) {
+    auto name = lower(value);
+    return isName(value) && name != "true" && name != "false" && name != "and" && name != "or" && name != "not" && name != "clipboard";
+}
+
+ArgumentKind argumentKind(const std::string& value, bool quoted, bool formatted) {
+    if (formatted) return ArgumentKind::formatted;
+    auto name = lower(value);
+    return !quoted && isName(value) && name != "true" && name != "false" ? ArgumentKind::variable : ArgumentKind::literal;
+}
+
+std::string interpolate(const std::string& value, bool formatted, int line,
+    const std::function<std::string(const std::string&)>& readVariable) {
+    std::string result;
+    for (size_t i = 0; i < value.size();) {
+        if (formatted && (value[i] == '{' || value[i] == '}')) {
+            char brace = value[i];
+            if (i + 1 < value.size() && value[i + 1] == brace) { result += brace; i += 2; continue; }
+            auto end = value.find('}', i + 1);
+            if (brace == '}' || end == std::string::npos || !isVariableName(value.substr(i + 1, end - i - 1)))
+                throw Error(line, "Formatted strings require {variable}; use {{ and }} for literal braces.");
+            if (readVariable) result += readVariable(value.substr(i + 1, end - i - 1));
+            i = end + 1;
+        } else if (!formatted && value.compare(i, 2, "${") == 0) {
+            auto end = value.find('}', i + 2);
+            if (end != std::string::npos && isName(value.substr(i + 2, end - i - 2))) {
+                if (readVariable) result += readVariable(value.substr(i + 2, end - i - 2));
+                i = end + 1;
+            } else result += value[i++];
+        } else result += value[i++];
+    }
+    return result;
+}
+
 double numeric(const std::string& value, int line, const std::string& error) {
     std::string_view text(value);
     while (!text.empty() && whitespace(text.front())) text.remove_prefix(1);
@@ -345,14 +382,17 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         if (statement.command == "call") {
             for (std::size_t i = 1; i < tokens.size(); ++i) {
                 if (tokens[i].value != "->" || tokens[i].quoted) continue;
-                if (i < 2 || i + 2 != tokens.size() || !isName(tokens[i + 1].value))
+                if (i < 2 || i + 2 != tokens.size() || tokens[i + 1].quoted || !isVariableName(tokens[i + 1].value))
                     throw Error(line, "Use 'call name arguments -> variable' to capture a result.");
                 statement.destination = tokens[i + 1].value;
                 tokens.resize(i);
                 break;
             }
         }
-        for (std::size_t i = 1; i < tokens.size(); ++i) statement.arguments.push_back(tokens[i].value);
+        for (std::size_t i = 1; i < tokens.size(); ++i) {
+            statement.arguments.push_back(tokens[i].value);
+            statement.argumentKinds.push_back(argumentKind(tokens[i].value, tokens[i].quoted, tokens[i].formatted));
+        }
         const auto& command = statement.command;
         auto& arguments = statement.arguments;
         if (command == "function" || command == "call") {
@@ -361,9 +401,12 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
             if (arguments.size() > 1) throw Error(line, "'return' expects zero or one value.");
         } else if (command == "calc") {
             if (arguments.size() < 2) throw Error(line, "'calc' expects a name and expression.");
+            for (size_t i = 2; i < tokens.size(); ++i)
+                if (tokens[i].formatted) throw Error(line, "Use bare variables in arithmetic, not formatted strings.");
             std::string expression = arguments[1];
             for (std::size_t i = 2; i < arguments.size(); ++i) { expression += ' '; expression += arguments[i]; }
             arguments.resize(2);
+            statement.argumentKinds.resize(2);
             arguments[1] = std::move(expression);
             arithmetic(arguments[1], line, {});
         } else {
@@ -374,15 +417,17 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         }
         bool block = command == "repeat" || command == "if" || command == "while" || command == "else" || command == "hotkey" || command == "function";
         if (block != opens) throw Error(line, block ? "Expected '{'." : "Unexpected '{'.");
-        if ((command == "let" || command == "calc" || command == "function" || command == "call") && !isName(arguments[0]))
+        if ((command == "let" || command == "calc") && (tokens[1].quoted || !isVariableName(arguments[0])))
+            throw Error(line, "Expected a variable name (reserved words cannot be assigned).");
+        if ((command == "function" || command == "call") && (tokens[1].quoted || !isName(arguments[0])))
             throw Error(line, "Invalid variable or function name.");
         if ((command == "hotkey" || command == "function" || command == "include") && !frames.empty()) throw Error(line, "'" + command + "' must be at the top level.");
-        if (command == "include" && (arguments[0].empty() || arguments[0].find('\0') != std::string::npos || arguments[0].find("${") != std::string::npos))
+        if (command == "include" && (tokens[1].formatted || arguments[0].empty() || arguments[0].find('\0') != std::string::npos || arguments[0].find("${") != std::string::npos))
             throw Error(line, "'include' expects a nonempty literal path without variable substitution or NUL.");
         if (command == "function") {
             std::unordered_set<std::string> parameters;
             for (std::size_t i = 1; i < arguments.size(); ++i)
-                if (!isName(arguments[i]) || !parameters.insert(lower(arguments[i])).second) throw Error(line, "Function parameters must be unique names.");
+                if (tokens[i + 1].quoted || !isVariableName(arguments[i]) || !parameters.insert(lower(arguments[i])).second) throw Error(line, "Function parameters must be unique, non-reserved names.");
         }
         auto& current = frames.empty() ? root : frames.back().body;
         if (command == "else" && (current.empty() || current.back().command != "if" || current.back().hasOtherwise))
@@ -395,13 +440,18 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
                 if (frame->command == "repeat" || frame->command == "while") { loop = true; break; }
             if (!loop) throw Error(line, "'" + command + "' is only valid inside a loop.");
         }
-        if (command == "key" || command == "hotkey") parseChord(arguments[0], line);
-        if (command == "keydown" || command == "keyup") parseKey(arguments[0], line);
+        auto literal = [&](size_t i) { return statement.argumentKinds[i] == ArgumentKind::literal && arguments[i].find("${") == std::string::npos; };
+        if (command == "hotkey") {
+            if (tokens[1].formatted || arguments[0].find("${") != std::string::npos) throw Error(line, "Hotkeys require a literal chord.");
+            parseChord(arguments[0], line);
+        }
+        if (command == "key" && literal(0)) parseChord(arguments[0], line);
+        if ((command == "keydown" || command == "keyup") && literal(0)) parseKey(arguments[0], line);
         if (command == "winfind" || command == "winactive") {
-            if (!isName(arguments[0])) throw Error(line, "Window query destination must be a variable name.");
-            if (arguments[1].find("${") == std::string::npos) parseWindowTarget(arguments[1], line);
+            if (tokens[1].quoted || !isVariableName(arguments[0])) throw Error(line, "Window query destination must be a variable name.");
+            if (literal(1)) parseWindowTarget(arguments[1], line);
         } else if (command == "winactivate" || command == "winwait" || command == "winwaitactive" || command == "winwaitclose") {
-            if (arguments[0].find("${") == std::string::npos) parseWindowTarget(arguments[0], line);
+            if (literal(0)) parseWindowTarget(arguments[0], line);
         }
         if (opens) {
             if (frames.size() >= 64) throw Error(line, "Blocks cannot nest more than 64 levels.");

@@ -67,16 +67,16 @@ try {
     Assert-SourceOutput 'Parenthesized include resolves relative to source' $callMain 'included'
 
     $unicodeFile = 'nested folder/' + [char]0xE9 + ' helpers.senda'
-    [void](Write-Fixture $unicodeFile "function greeting {`nreturn hello`n}" -Bom)
+    [void](Write-Fixture $unicodeFile "function greeting {`nreturn `"hello`"`n}" -Bom)
     $main = Write-Fixture 'unicode main.senda' ('call greeting -> result' + "`n" + 'print "${result}"' + "`ninclude `"$unicodeFile`"") -Bom
     Assert-SourceOutput 'Unicode paths, BOM, and forward cross-file function' $main 'hello'
 
-    [void](Write-Fixture 'relative/shared.senda' "let shared world`nfunction readShared {`nreturn `${shared}`n}")
+    [void](Write-Fixture 'relative/shared.senda' "let shared `"world`"`nfunction readShared {`nreturn `${shared}`n}")
     [void](Write-Fixture 'relative/inner/entry.senda' "include ../shared.senda`ncall readShared -> value`nprint `${value}")
     $main = Write-Fixture 'relative-main.senda' 'include relative/inner/entry.senda'
     Assert-SourceOutput 'Paths resolve from including file and share global scope' $main 'world'
 
-    [void](Write-Fixture 'diamond/common.senda' 'print once')
+    [void](Write-Fixture 'diamond/common.senda' 'print "once"')
     [void](Write-Fixture 'diamond/left.senda' 'include common.senda')
     [void](Write-Fixture 'diamond/right.senda' 'include ./COMMON.senda')
     $main = Write-Fixture 'diamond/main.senda' "include left.senda`ninclude right.senda`ninclude ./common.senda"
@@ -89,31 +89,31 @@ try {
     $main = Write-Fixture 'diamond/hardlink.senda' "include common.senda`ninclude alias.senda"
     Assert-SourceOutput 'Hard links load one physical source once' $main 'once'
 
-    $main = Write-Fixture 'cycle/main.senda' "print unreachable`ninclude second.senda"
+    $main = Write-Fixture 'cycle/main.senda' "print `"unreachable`"`ninclude second.senda"
     [void](Write-Fixture 'cycle/second.senda' 'include ./MAIN.senda')
     Assert-SourceError 'Active include cycle' $main
 
-    $main = Write-Fixture 'missing.senda' "print unreachable`ninclude missing/file.senda"
+    $main = Write-Fixture 'missing.senda' "print `"unreachable`"`ninclude missing/file.senda"
     Assert-SourceError 'Missing include precedes execution' $main 'missing\.senda: Line 2:'
 
     [void](Write-Fixture 'duplicate/one.senda' "function value {`n}")
     [void](Write-Fixture 'duplicate/two.senda' "function Value {`n}")
-    $main = Write-Fixture 'duplicate/main.senda' "print unreachable`ninclude one.senda`ninclude two.senda"
+    $main = Write-Fixture 'duplicate/main.senda' "print `"unreachable`"`ninclude one.senda`ninclude two.senda"
     Assert-SourceError 'Cross-file duplicate functions' $main
 
     [void](Write-Fixture 'diagnostic/helper.senda' "# line one`n# line two`nunknownCommand")
-    $main = Write-Fixture 'diagnostic/main.senda' "print unreachable`ninclude helper.senda"
+    $main = Write-Fixture 'diagnostic/main.senda' "print `"unreachable`"`ninclude helper.senda"
     Assert-SourceError 'Included file and line in parser diagnostic' $main '(?s)helper\.senda.*[Ll]ine 3:'
 
     [void](Write-Fixture 'condition/helper.senda' "# comment`nif true or (1 + ) {`n}")
-    $main = Write-Fixture 'condition/main.senda' "print unreachable`ninclude helper.senda"
+    $main = Write-Fixture 'condition/main.senda' "print `"unreachable`"`ninclude helper.senda"
     Assert-SourceError 'Included condition is validated before execution' $main '(?s)helper\.senda.*[Ll]ine 2:'
 
     [void](Write-Fixture 'runtime/helper.senda' "function fail {`nprint `${unknown}`n}")
     $main = Write-Fixture 'runtime/main.senda' "include helper.senda`ncall fail"
     Assert-SourceError 'Included file and line in runtime diagnostic' $main '(?s)helper\.senda.*[Ll]ine 2:'
 
-    $main = Write-Fixture 'invalid-utf8/main.senda' "print unreachable`ninclude invalid.senda"
+    $main = Write-Fixture 'invalid-utf8/main.senda' "print `"unreachable`"`ninclude invalid.senda"
     $invalid = Write-Fixture 'invalid-utf8/invalid.senda' ''
     [IO.File]::WriteAllBytes($invalid, [byte[]]@(0xC0, 0xAF))
     Assert-SourceError 'Invalid UTF-8 is rejected before execution' $main
@@ -121,12 +121,12 @@ try {
     $main = Write-Fixture 'nested-include.senda' "function invalid {`ninclude missing.senda`n}"
     Assert-SourceError 'Includes must be top level' $main
 
-    $main = Write-Fixture 'directory-include.senda' "print unreachable`ninclude diagnostic"
+    $main = Write-Fixture 'directory-include.senda' "print `"unreachable`"`ninclude diagnostic"
     Assert-SourceError 'Included source must be a regular file' $main
 
     foreach ($depth in @(32, 33)) {
         for ($i = 1; $i -le $depth; $i++) {
-            $source = if ($i -eq $depth) { 'print reached' } else { 'include file' + ($i + 1) + '.senda' }
+            $source = if ($i -eq $depth) { 'print "reached"' } else { 'include file' + ($i + 1) + '.senda' }
             [void](Write-Fixture ("depth$depth/file$i.senda") $source)
         }
         $main = Join-Path $root "depth$depth\file1.senda"
@@ -134,12 +134,12 @@ try {
         else { Assert-SourceError '33 active sources exceed the limit' $main }
     }
 
-    $main = Write-Fixture 'large/main.senda' "print unreachable`ninclude oversized.senda"
+    $main = Write-Fixture 'large/main.senda' "print `"unreachable`"`ninclude oversized.senda"
     [void](Write-Fixture 'large/oversized.senda' ('#' + ('x' * (16 * 1024 * 1024))))
     Assert-SourceError 'Per-file byte limit' $main
 
     $sources = New-Object Collections.Generic.List[string]
-    $sources.Add('print unreachable')
+    $sources.Add('print "unreachable"')
     for ($i = 1; $i -le 5; $i++) {
         [void](Write-Fixture ("aggregate/part$i.senda") ('#' + ('x' * (13 * 1024 * 1024 - 1))))
         $sources.Add("include part$i.senda")
@@ -148,7 +148,7 @@ try {
     Assert-SourceError 'Aggregate source byte limit' $main
 
     $sources.Clear()
-    $sources.Add('print unreachable')
+    $sources.Add('print "unreachable"')
     for ($i = 1; $i -le 256; $i++) {
         [void](Write-Fixture ("unique/part$i.senda") '# empty file')
         $sources.Add("include part$i.senda")
@@ -156,7 +156,7 @@ try {
     $main = Write-Fixture 'unique/main.senda' ($sources -join "`n")
     Assert-SourceError '257 unique source files exceed the limit' $main
     $sources.RemoveAt($sources.Count - 1)
-    $sources[0] = 'print accepted'
+    $sources[0] = 'print "accepted"'
     $main = Write-Fixture 'unique/main.senda' ($sources -join "`n")
     Assert-SourceOutput '256 unique source files are accepted' $main 'accepted'
 

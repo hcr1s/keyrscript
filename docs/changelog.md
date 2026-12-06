@@ -1,5 +1,14 @@
 # Changelog
 
+## [v0.7.0] - 2026-12-06
+
+- Bare names now read variables in runtime arguments, assignments, function arguments/returns, loops, and conditions. Quoted text stays literal. Undefined names report source diagnostics instead of falling back to text.
+- Added explicit `f"Hello {name}"` strings with `{{`/`}}` brace escaping, syntax validation, and no recursive evaluation. Existing `${name}` substitution remains as a legacy compatibility exception; new scripts do not need it.
+- Conditions accept adjacent variable arithmetic such as `count-1`; quoted `"clipboard"` is now ordinary text. The special clipboard comparison requires bare `clipboard` on the left.
+- Key commands now accept variable/formatted arguments and validate them before sending input. Top-level hotkeys and include paths remain static literals.
+- **Migration:** quote old bare text (`print ready` becomes `print("ready")`, `let name Ada` becomes `let name "Ada"`) and single key names. Variable/parameter/result names must be unquoted and cannot use reserved words. See the migration section in the language reference.
+- Updated all shipped examples and added variable, formatting, scope, short-circuit, validation, and compatibility checks.
+
 ## [v0.6.9] - 2026-12-06
 
 - Added `winfind` and `winactive` queries with local/global string results, plus `winactivate`, `winwait`, `winwaitactive`, and `winwaitclose` with explicit cancellable timeouts.

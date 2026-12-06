@@ -1,13 +1,13 @@
 # Arithmetic, Boolean grouping, and a flag; no desktop actions.
 let count 3
-let name Ada
+let name "Ada"
 let enabled true
 
-if ${enabled} and (${count}+1)*2 >= 8 and not (${name} == "" or ${name} == "guest") {
+if enabled and (count+1)*2 >= 8 and not (name == "f" or {name} == "guest") {
   print("Condition matched")
 }
 
-while ${count} > 0 {
-  print("Remaining: ${count}")
+while count > 0 {
+  print(f"Remaining: {count}")
   calc count count - 1
 }

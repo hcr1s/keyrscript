@@ -59,6 +59,7 @@ function Assert-Error([string]$Name, [string]$Source, [switch]$Check) {
 
 Assert-Output 'Existing example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\hello.senda'))) "Hello world`nSenda is running`nSenda is running`nCondition matched"
 Assert-Output 'Packaged condition example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\conditions.senda'))) "Condition matched`nRemaining: 3`nRemaining: 2`nRemaining: 1"
+Assert-Output 'Packaged variable example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\variables.senda'))) "Ada`nname`nHello Ada!`nWelcome, Ada."
 Assert-Output 'Sleep resumes a nested function' @'
 call waitAndPrint
 print "finished"
@@ -165,7 +166,7 @@ if ($checked.Code -ne 0 -or $checked.Out -ne 'Syntax OK' -or $checked.Err -ne ''
 $script:passed++
 Assert-Error 'Division by zero' 'calc result 1 / 0'
 Assert-Error 'Modulo by zero' 'calc result 1 % 0'
-Assert-Error 'Nonnumeric arithmetic variable' "let word text`ncalc result word + 1"
+Assert-Error 'Nonnumeric arithmetic variable' "let word `"text`"`ncalc result word + 1"
 Assert-Error 'Unknown variable' 'print "${missing}"'
 Assert-Error 'Break outside a loop' 'break' -Check
 Assert-Error 'Continue outside a loop' 'continue' -Check
@@ -313,12 +314,12 @@ Assert-Error 'Include rejects substitution' 'include "${file}"' -Check
 Assert-Error 'Include rejects NUL' ('include "bad' + [char]0 + 'path"') -Check
 
 Assert-Output 'Parenthesized commands keep Senda values' @'
-let name Ada
+let name "Ada"
 print("Hello")
 print("a,b#c")
 print(name)
 print("${name}")
-'@ "Hello`na,b#c`nname`nAda"
+'@ "Hello`na,b#c`nAda`nAda"
 
 $checked = Invoke-Script 'Hotkey chord aliases' @'
 hotkey("^!q") {
@@ -336,45 +337,45 @@ Assert-Error 'Missing closing parenthesis' 'print("hello"' -Check
 Assert-Error 'Parenthesized command arity' 'print("one", "two")' -Check
 
 Assert-Output 'Grouped quoted operands from published example' @'
-let name Ada
+let name "Ada"
 if not (${name} == "" or ${name} == "guest") {
   print "named"
 }
 '@ 'named'
 Assert-Output 'Conditions do not depend on whitespace token count' @'
 if 1+2 == 3 {
-  print arithmetic
+  print "arithmetic"
 }
 if (1==1) {
-  print grouped
+  print "grouped"
 }
 if true and false {
-  print wrong
+  print "wrong"
 }
 else {
-  print boolean
+  print "boolean"
 }
 '@ "arithmetic`ngrouped`nboolean"
 Assert-Output 'Quoted operators remain values in compound conditions' @'
 if "==" == "==" and "and" == "and" and ")" == ")" {
-  print literal
+  print "literal"
 }
 '@ 'literal'
 Assert-Output 'Arithmetic and Boolean parentheses compose' @'
 let count 3
 if (${count}+1)*2 >= 8 and not (false or 2 > 3) {
-  print yes
+  print "yes"
 }
 '@ 'yes'
 Assert-Output 'Short circuit skips invalid runtime operands' @'
 if true or ${missing} > 0 {
-  print skipRead
+  print "skipRead"
 }
 if false and 1 / 0 > 0 {
-  print wrong
+  print "wrong"
 }
 else {
-  print skipDivision
+  print "skipDivision"
 }
 '@ "skipRead`nskipDivision"
 Assert-Error 'Condition parentheses are bounded' ('if ' + ('(' * 65) + 'true' + (')' * 65) + " {`n}") -Check
@@ -383,13 +384,13 @@ Assert-Error 'Quoted condition command cannot bypass expression validation' "`"i
 
 Assert-Output 'Truth checks and comparison spelling' @'
 if not false and not "" and not 0 and not "0.0" and not -0 {
-  print falseValues
+  print "falseValues"
 }
 if "text" and true and 2 {
-  print trueValues
+  print "trueValues"
 }
 if 2 != 2.0 and "2.0" == 2.0 {
-  print exactStrings
+  print "exactStrings"
 }
 '@ "falseValues`ntrueValues`nexactStrings"
 Assert-Output 'Condition loop reevaluates function locals' @'
@@ -405,19 +406,19 @@ function count {
 Assert-Output 'Numeric grammar and variable arithmetic' @'
 let n 3
 if n * 2 == 6 and ${n}*2==6 and 1e+2 == 100.0 {
-  print wrongEquality
+  print "wrongEquality"
 }
 if -(-2)+3*4 == 14 and 1e+2 >= 100 and 8%3==2 {
-  print math
+  print "math"
 }
-if file-name == file-name and C:/path == C:/path and 1example == 1example {
-  print legacyWords
+if "file-name" == "file-name" and "C:/path" == "C:/path" and "1example" == "1example" {
+  print "legacyWords"
 }
 '@ "math`nlegacyWords"
 Assert-Output 'Substituted values are data, not syntax' @'
 let data "x\" or true # not source"
 if ${data} == "x\" or true # not source" and "#" == "#" { # comment
-  print safe
+  print "safe"
 }
 '@ 'safe'
 foreach ($bad in @('true and', 'not', '1 < 2 < 3', '1 = 1', '()', '"a" "b"', 'true or (1 + )', 'true or (false')) {
@@ -434,7 +435,7 @@ foreach ($bad in @('print("x",)', 'print(,"x")', 'sleep() 100', 'move(1 2)', 'pr
 }
 
 Assert-Output 'Window queries use string results and function scope' @'
-let found untouched
+let found "untouched"
 call query -> result
 print "${found}:${result}"
 function query {
@@ -449,7 +450,7 @@ foreach ($selector in @('plain title', 'title:', 'unknown:x', 'id:-1', 'id:1.5',
 }
 Assert-Error 'Invalid window query destination' 'winfind ${found} "id:0"' -Check
 Assert-Error 'Window wait requires timeout' 'winwait "id:0"' -Check
-Assert-Error 'Dynamic window selector validation' "let selector bad`nwinfind found `${selector}"
+Assert-Error 'Dynamic window selector validation' "let selector `"bad`"`nwinfind found `${selector}"
 Assert-Error 'Window wait timeout' 'winwait("id:0", 0)'
 Assert-Error 'Window active wait timeout' 'winwaitactive("id:0", 0)'
 Assert-Error 'Missing activation target' 'winactivate("id:0", 0)'
@@ -461,5 +462,107 @@ if ($syntaxOnly.Code -ne 0 -or $syntaxOnly.Out -ne 'Syntax OK') { throw 'Window 
 $script:passed++
 $windowExample = Invoke-Script 'Window hotkey example syntax' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\window-hotkey.senda'))) -Check
 if ($windowExample.Code -ne 0 -or $windowExample.Out -ne 'Syntax OK') { throw 'Window hotkey example failed syntax checking.' }
+$script:passed++
+Assert-Output 'Bare variables and quoted literals' @'
+let name "Ada"
+let copy name
+print(name)
+print("name")
+print(copy)
+print("{name}")
+print(f"Hello {name}!")
+if name == "Ada" and copy == name {
+  print("Matched")
+}
+'@ "Ada`nname`nAda`n{name}`nHello Ada!`nMatched"
+Assert-Output 'Bare values across functions and loops' @'
+let total 99
+let count 3
+call sum count -> total
+print(total)
+function sum count {
+  let total 0
+  repeat count {
+    calc total total+1
+  }
+  while total<5 {
+    calc total total+1
+  }
+  if total-1==4 and not total==0 {
+    return total
+  }
+  return "wrong"
+}
+'@ '5'
+Assert-Output 'Case insensitive variables, local shadowing and call capture' @'
+let NAME "global"
+call identity NAME -> NAME
+print(name)
+function identity name {
+  let copy NAME
+  let name "local"
+  print(f"{copy}:{name}")
+  return copy
+}
+'@ "global:local`nglobal"
+Assert-Output 'Formatting escapes, punctuation and data isolation' @'
+let name "Ada"
+let data "{missing}"
+print(f"{{name}}={name}, # {data}")
+print(f"{{{name}}}")
+if f"x{name}" == "xAda" and "clipboard" == "clipboard" {
+  print("literal")
+}
+if true or unknown > 0 {
+  print("skipped")
+}
+if false and f"{unknown}" == "x" {
+  print("wrong")
+}
+'@ "{name}=Ada, # {missing}`n{Ada}`nliteral`nskipped"
+Assert-Output 'Dynamic window selectors and numeric command arguments' @'
+let id 0
+let timeout 0
+let selector f"id:{id}"
+winfind(found, selector)
+winactive(active, f"id:{found}")
+winwaitclose(selector, timeout)
+sleep(timeout)
+print(f"{found}:{active}")
+'@ '0:false'
+Assert-Output 'Legacy substitution remains available' @'
+let name "Ada"
+print ${name}
+print "Hello ${name}"
+if ${name} == "Ada" {
+  print("legacy")
+}
+'@ "Ada`nHello Ada`nlegacy"
+foreach ($source in @('print(missing)', 'let name Ada', 'let copy missing', 'sleep(missing)', 'winfind found missing', 'if missing == "x" {', 'if missing {')) {
+    if ($source.EndsWith('{')) { $source += "`n}" }
+    Assert-Error "Undefined bare variable: $source" $source
+}
+foreach ($text in @('{', '}', '{}', '{1}', '{name+1}', '{name', '{name}}')) {
+    Assert-Error "Invalid format: $text" ('print(f"'+$text+'")') -Check
+}
+Assert-Error 'Skipped conditions still validate format strings' "if true or f`"{}`" {`n}" -Check
+Assert-Error 'Unknown format variable' 'print(f"{missing}")'
+Assert-Error 'Arithmetic rejects formatted strings' 'calc result f"{name}"' -Check
+foreach ($word in @('true','false','and','or','not','clipboard')) {
+    Assert-Error "Reserved variable: $word" ("let $word 1") -Check
+}
+foreach ($source in @('include f"{path}"', 'hotkey(f"{chord}") {', 'let "name" 1', 'winfind "found" "id:0"', 'function f "name" {')) {
+    if ($source.EndsWith('{')) { $source += "`n}" }
+    Assert-Error "Literal declaration validation: $source" $source -Check
+}
+Assert-Error 'Dynamic invalid key fails before sending input' "let chord `"NotAKey`"`nkey(chord)"
+$checked = Invoke-Script 'Variable check does not evaluate names or formats' @'
+print(unknown)
+print(f"{unknown}")
+winfind(found, selector)
+winactivate(selector, timeout)
+key(chord)
+'@ -Check
+if ($checked.Code -ne 0 -or $checked.Out -ne 'Syntax OK') { throw 'Syntax checking evaluated variable names.' }
 $script:passed++
 Write-Output "Senda language checks passed ($script:passed cases)."

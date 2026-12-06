@@ -16,14 +16,17 @@ $finalText = [string][char]0xE9 + [char]0x3A9
 Set-Content -LiteralPath $scriptPath -Encoding UTF8 -Value @(
     'sleep 250',
     'click',
-    'keydown ShiftKey',
-    'key A',
-    'keyup ShiftKey',
-    ('send "' + $longText + '"'),
+    'let modifier "ShiftKey"',
+    'keydown(modifier)',
+    'key "A"',
+    'keyup(modifier)',
+    ('let text "' + $longText + '"'),
+    'send(text)',
     'sleep 250',
     'key Ctrl+A',
     'sleep 250',
-    ('send "' + $finalText + '"')
+    ('let finalText "' + $finalText + '"'),
+    'send(f"{finalText}")'
 )
 
 $form = New-Object System.Windows.Forms.Form

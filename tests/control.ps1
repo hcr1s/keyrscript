@@ -41,7 +41,7 @@ function inner {
     $process = New-Object Diagnostics.Process
     $started = $false
     try {
-        [IO.File]::WriteAllText($path, "hotkey Ctrl+Alt+F11 {`n  exit`n}`nprint ready`n" + $body)
+        [IO.File]::WriteAllText($path, "hotkey Ctrl+Alt+F11 {`n  exit`n}`nprint `"ready`"`n" + $body)
         $process.StartInfo.FileName = $exe
         $process.StartInfo.Arguments = '"' + $path + '"'
         $process.StartInfo.UseShellExecute = $false

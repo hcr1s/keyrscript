@@ -1,18 +1,18 @@
 # Functions may be declared after their callers.
 let name "world"
 call greet "Ada" 3
-print "Global name is still ${name}"
+print f"Global name is still {name}"
 
 function greet name count {
   let index 0
-  while ${index} < ${count} {
+  while index < count {
     calc index index + 1
-    if ${index} == 2 {
+    if index == 2 {
       continue
     }
-    print "Hello ${name}, greeting ${index}"
+    print f"Hello {name}, greeting {index}"
   }
-  if ${count} > 0 {
+  if count > 0 {
     print "Finished"
   }
   else {

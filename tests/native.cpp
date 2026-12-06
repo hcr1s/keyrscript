@@ -50,13 +50,18 @@ int main() {
         require(arithmetic("1e-999", 1, [](const auto&) { return "0"; }) == "0", "Finite underflow changed.");
         fails([] { numeric("+-1", 1, "Invalid number"); });
         int clipboardReads = 0;
-        auto expand = [](const std::string& value) { return value; };
+        auto expand = [](const std::string& value, ArgumentKind kind) {
+            if (kind == ArgumentKind::variable) throw std::runtime_error("Unexpected variable read.");
+            return value;
+        };
         auto clipboard = [&] { ++clipboardReads; return std::string("hello"); };
-        require(condition("true or clipboard == hello", 1, expand, clipboard), "Short-circuit OR failed.");
-        require(!condition("false and clipboard == hello", 1, expand, clipboard), "Short-circuit AND failed.");
+        require(condition("true or clipboard == \"hello\"", 1, expand, clipboard), "Short-circuit OR failed.");
+        require(!condition("false and clipboard == \"hello\"", 1, expand, clipboard), "Short-circuit AND failed.");
         require(clipboardReads == 0, "Skipped condition read the clipboard.");
-        require(condition("clipboard == hello and 1 < 2", 1, expand, clipboard), "Clipboard condition failed.");
+        require(condition("clipboard == \"hello\" and 1 < 2", 1, expand, clipboard), "Clipboard condition failed.");
         require(clipboardReads == 1, "Clipboard condition was evaluated more than once.");
+        require(condition("\"clipboard\" == \"clipboard\"", 1, expand, clipboard), "Quoted clipboard text was not literal.");
+        require(clipboardReads == 1, "Quoted clipboard value read the clipboard.");
         std::cout << "Native boundary checks passed (Unicode, clipboard memory, keys, numeric limits). No clipboard opened or input sent.\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

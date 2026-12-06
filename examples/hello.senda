@@ -1,9 +1,9 @@
 # Runs once, then exits.
 let name "world"
-print "Hello ${name}"
+print f"Hello {name}"
 repeat 2 {
   print "Senda is running"
 }
-if ${name} == "world" {
+if name == "world" {
   print "Condition matched"
 }

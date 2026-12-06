@@ -1,53 +1,68 @@
-# Senda language reference (0.6.9)
+# Senda language reference (0.7.0)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
 ## Statements, strings, and comments
 
-Each nonempty line contains one statement. Separate arguments with whitespace. Commands, variable names, and function names are case insensitive. Names start with an ASCII letter or underscore and contain only ASCII letters, digits, or underscores.
+Each nonempty line contains one statement. Separate arguments with whitespace, or use parentheses and commas on automation/output commands: `print(name)`, `send("Hello")`, `sleep(delay)`, `move(x, y)`, and `winfind(editor, selector)`. Parentheses change the spelling of a command; they do not add arithmetic or nested function calls to command arguments. Function definitions, calls, assignments, conditions, and loops retain the forms documented below.
 
-Automation and output commands can also use parentheses, such as `send("Hello")`, `key("Enter")`, `sleep(500)`, `move(100, 200)`, `print("ready")`, `click()`, and `exit()`. `hotkey("^!q") {` keeps the same `{ ... }` block as `hotkey Ctrl+Alt+Q {`. Parentheses change only the spelling of a command; they do not add expressions or variable lookup. For example, `print(name)` prints the literal word `name`, while `print("${name}")` prints the variable. Function definitions, function calls, assignments, conditions, and loops retain the forms documented below.
+Commands, variable names, and function names are case insensitive. Names start with an ASCII letter or underscore and contain only ASCII letters, digits, or underscores. Variable names, parameters, and result destinations cannot be `true`, `false`, `and`, `or`, `not`, or `clipboard`. Declaration names, function names in `call`, and result destinations are unquoted names, not values to evaluate.
 
-Double quotes group an argument containing spaces or an empty string. Supported escapes inside strings are `\n`, `\t`, `\"`, and `\\`. A closing quote must be followed by whitespace, a comment, or the end of the line. `#` starts a comment anywhere outside a quoted string, including directly after an argument. Quoted `"{"`, `"}"`, and `"#"` are ordinary text.
-
-Block headers end with a separate `{` token. Put the closing `}` on its own line. Block bodies cannot appear on the header line. `else {` belongs on a new line after the preceding `}`; blank lines and comments may appear between them.
+**A bare name reads a variable. Quoted text is literal.** Numeric values and `true`/`false` can be written without quotes; storage still uses strings. Unknown variable names are errors. This rule applies to assignments, output/automation arguments, function arguments and returns, loop counts, and conditions. Source paths in `include` and chords in top-level `hotkey` declarations remain static literals; use quotes for these too.
 
 ```text
-print "{ # ordinary text }" # comment
-let path "C:\\work\\notes.txt"
+let name "Ada"
+let copy name
+print(name)       # Ada
+print("name")     # name
+print("{name}")   # {name}
 ```
+
+Double-quoted strings support `\n`, `\t`, `\"`, and `\\`. `#` starts a comment outside a quoted string, including directly after an argument. Quoted `"{"`, `"}"`, and `"#"` are ordinary text. Close quotes before the next separator: whitespace, a comma or closing parenthesis in a command call, an operator/parenthesis in a condition, a comment, or the end of the line.
+
+For mixed text, explicitly use a formatted string: `f"Hello {name}!"`. Fields contain a single variable name, not an expression. `{{` and `}}` produce literal braces. Formatting reads each variable in the current scope and never evaluates its contents as source or recursively formats it. Ordinary `"{name}"` stays literal. For example, `f"{{name}}={name}"` produces `{name}=Ada`. An unmatched brace or invalid field is a syntax error, including in an unused branch. Undefined fields fail only when evaluated. The lowercase `f` must touch the opening quote. Formatted strings work wherever a runtime string argument or condition value is accepted, including `return` and window selectors.
+
+Block headers end with `{`. Put the closing `}` on its own line. Block bodies cannot appear on the header line. `else {` belongs on a new line after the preceding `}`; blank lines and comments may appear between them.
 
 ## Variables and arithmetic
 
-All stored values are strings. `let` creates or replaces a variable; it does not evaluate arithmetic. `${name}` substitutes a variable's value into an argument, quoted or unquoted. An undefined variable is an error. Substitution does not recursively expand text contained in a variable.
+All stored values are strings. `let` creates or replaces a variable from one value; it does not evaluate arithmetic. Use bare names to copy or pass values and `calc` for calculations:
 
 ```text
 let name "Ada"
 let count 4
-print "Hello ${name}"
+print(f"Hello {name}")
 calc total (count + 1) * 2
-print "Total: ${total}"
+print(total)
 ```
 
-`calc name expression` evaluates arithmetic and stores its result as an invariant numeric string. Use bare variable names inside expressions: `calc count count + 1`, not `${count}`. Expressions support `+`, `-`, `*`, `/`, `%`, unary `+` and `-`, and parentheses. Multiplication, division, and remainder bind more tightly than addition and subtraction; operators at the same precedence evaluate from left to right. Numeric literals accept a decimal point and scientific notation, such as `.5`, `2.25`, and `1e3`.
+`calc name expression` evaluates arithmetic and stores its result as an invariant numeric string. Use bare variable names: `calc count count + 1`. Expressions support `+`, `-`, `*`, `/`, `%`, unary `+` and `-`, and parentheses. Multiplication, division, and remainder bind more tightly than addition and subtraction; operators at the same precedence evaluate from left to right. Numeric literals accept a decimal point and scientific notation, such as `.5`, `2.25`, and `1e3`. Formatted strings are not arithmetic expressions.
 
-Arithmetic uses finite IEEE 754 double values, so decimal results may include rounding error. Variables used in arithmetic must contain numbers. Division or remainder by zero, nonnumeric operands, and nonfinite results are runtime errors. `--check` validates expression syntax without reading variables or calculating: `calc value 1 / 0` passes syntax checking and fails when executed.
+Arithmetic uses finite IEEE 754 double values, so decimal results may include rounding error. Variables used in arithmetic must contain numbers. Division or remainder by zero, nonnumeric operands, and nonfinite results are runtime errors. `--check` validates syntax without reading variables or calculating: `calc value 1 / 0` passes syntax checking and fails when executed.
 
 Assignments outside functions, including inside hotkey and loop blocks, update globals. Each function call has its own local variables. Within a function, `let` and `calc` always write locally, even when a global has the same name. Reads first use that function's locals, then globals. A function cannot read its caller's locals or change globals directly. Blocks within a function share that call's local scope. A captured function result is assigned in the caller's scope: local when the caller is a function, global otherwise.
 
+## Migrating scripts from 0.6.x
+
+Bare text that forms a name now means a variable: replace `let name Ada` with `let name "Ada"`, and `print ready` with `print("ready")`. Quote single key names, for example `key("Enter")`. Conditions now tokenize arithmetic operators even without spaces: `count-1` is subtraction, so quote text such as `"file-name"`. Quoted `"clipboard"` is now ordinary text; only the bare left comparison operand `clipboard` triggers the special clipboard query. Reserved variable names listed above must be renamed.
+
+The old `${name}` substitution remains supported in ordinary quoted/unquoted runtime values and conditions for compatibility; it is no longer necessary for variable access. It remains the one legacy exception to ordinary quoted text being literal. Prefer `name` for a standalone value and `f"Hello {name}"` for mixed text. Formatted strings use only the new brace rules, so `f"${name}"` contains a literal dollar sign followed by the value. Old include paths and static hotkey chords still cannot contain variable substitutions.
+
+Unquoted non-name tokens such as `Ctrl+Alt+G` and `id:0` are still accepted as legacy literals in command arguments. New scripts should quote text consistently. No automatic fallback turns an undefined bare name into a literal.
+
 ## Conditions and loops
 
-`if` and `while` accept comparisons, arithmetic, Boolean combinations, and individual values. All forms use the same expression rules and the existing `{ ... }` blocks. `${name}` reads a variable. Quoted strings support the same escapes and substitutions as other commands; substituted text stays data and cannot introduce operators or comments.
+`if` and `while` accept comparisons, arithmetic, Boolean combinations, and individual values. All forms use the same expression rules and the existing `{ ... }` blocks. `name` reads a variable. Quoted strings are literal; formatted strings explicitly insert values. Values stay data and cannot introduce operators or comments.
 
 ```text
 let count 3
-let name Ada
-if (${count}+1)*2 >= 8 and not (${name} == "" or ${name} == "guest") {
+let name "Ada"
+if (count+1)*2 >= 8 and not (name == "f" or {name} == "guest") {
   print("Matched")
 }
 ```
 
-Operator precedence, highest first: unary `+`/`-`; `*`/`/`/`%`; binary `+`/`-`; comparisons; `not`; `and`; `or`. Parentheses group either arithmetic or Boolean expressions. Operators are case insensitive. `and` and `or` short-circuit: the unused branch is parsed and validated but does not read variables or the clipboard, or perform calculations. Thus `if false and ${missing} > 0 { ... }` does not read the missing variable.
+Operator precedence, highest first: unary `+`/`-`; `*`/`/`/`%`; binary `+`/`-`; comparisons; `not`; `and`; `or`. Parentheses group either arithmetic or Boolean expressions. Operators are case insensitive. `and` and `or` short-circuit: the unused branch is parsed and validated but does not read variables or the clipboard, or perform calculations. Thus `if false and missing > 0 { ... }` does not read the missing variable.
 
 | Operator | Meaning |
 | --- | --- |
@@ -58,34 +73,34 @@ Operator precedence, highest first: unary `+`/`-`; `*`/`/`/`%`; binary `+`/`-`; 
 
 A value used by itself is false when it is empty, the word `false` (case insensitive), or a finite numeric zero such as `0`, `-0`, or `0.0`. Other nonempty values, including `true`, are true. This applies to quoted values and variable contents too. Storage still uses strings; these rules do not introduce typed Boolean variables.
 
-Use `${count}` in conditions for an unambiguous variable reference. In arithmetic, a bare name with a separated operator also reads a variable: `count + 1`. Contiguous bare text such as `file-name` remains a literal for compatibility; quote literal words that coincide with `and`, `or`, or `not`. Strings containing arithmetic punctuation should also be quoted when there is any ambiguity.
+Use bare variables throughout conditions: `count + 1` and `count+1` mean the same thing. Quote text, especially words such as `"and"`, `"or"`, and `"not"` or strings containing arithmetic punctuation.
 
-If the left comparison value expands to `clipboard` (case insensitive), that comparison reads the current clipboard text. This includes a quoted `"clipboard"`. Each evaluated comparison reads it once, and skipped comparisons do not read it.
+The special bare left comparison operand `clipboard` reads the current clipboard text. Each evaluated comparison reads it once, and skipped comparisons do not read it. Quoted `"clipboard"` and variables whose contents are `clipboard` remain ordinary text.
 
 ```text
-if ${count} >= 3 {
+if count >= 3 {
   print "Three or more"
 }
 else {
   print "Fewer than three"
 }
 
-while ${count} > 0 and not false {
+while count > 0 and not false {
   calc count count - 1
 }
 ```
 
 `repeat count {` runs a block a fixed number of times; the integer count is evaluated once on entry and must be from 0 to 10,000. `while` reevaluates its entire condition before each iteration. `break` leaves the nearest loop; `continue` starts its next iteration. Both must be in a loop in the same function or top-level scope. Loops yield periodically so cancellation stays responsive.
 
-`--check` validates the whole expression, including skipped branches, without evaluating it. Chained comparisons such as `1 < x < 3` are rejected; write `${x} > 1 and ${x} < 3`. Parentheses, unary signs, and `not` share a limit of 64 nested levels. Function calls and collections in conditions are still unsupported.
+`--check` validates the whole expression, including skipped branches, without evaluating it. Chained comparisons such as `1 < x < 3` are rejected; write `x > 1 and x < 3`. Parentheses, unary signs, and `not` share a limit of 64 nested levels. Function calls and collections in conditions are still unsupported.
 
 ## Functions
 
 Define a function at the top level using `function name parameter ... {` and invoke it with `call name argument ...`. Definitions can appear before or after their calls. Function names must be unique, parameter names must be unique within a function, and each call must supply exactly the declared number of arguments.
 
-Arguments are strings, with substitutions evaluated in the caller's scope before the callee receives them. Calls can appear inside functions, loops, conditions, and hotkeys. Functions may call themselves.
+Arguments are string values; bare variable references and formatted strings are evaluated in the caller's scope before the callee receives them. Calls can appear inside functions, loops, conditions, and hotkeys. Functions may call themselves.
 
-`return` ends the current function immediately, including from inside its nested loops. It accepts zero or one string argument. `return "Hello ${name}"` returns a substituted string; bare `return` and reaching the closing brace return the empty string. Return arguments do not evaluate arithmetic: calculate a value first, then use `return ${result}`. `return` is valid only inside a function.
+`return` ends the current function immediately, including from inside its nested loops. It accepts zero or one string argument. `return f"Hello {name}"` returns a substituted string; bare `return` and reaching the closing brace return the empty string. Return arguments do not evaluate arithmetic: calculate a value first, then use `return result`. `return` is valid only inside a function.
 
 Use `call function arguments ... -> destination` to capture a returned string. The destination must be a variable name, not a substitution. It is created or replaced in the caller's scope after the callee returns. A call without `-> destination` discards the result. The destination is not passed as a function argument.
 
@@ -93,11 +108,11 @@ Only an unquoted, standalone `->` token in a call marks the result destination. 
 
 ```text
 call double 21 -> answer
-print "Answer: ${answer}"
+print f"Answer: {answer}"
 
 function double value {
   calc result value * 2
-  return ${result}
+  return result
 }
 ```
 
@@ -105,21 +120,21 @@ This example makes no changes to the desktop and prints `Item 1: 2`, `Item 3: 6`
 
 ```text
 let limit 4
-call report ${limit}
+call report limit
 print "Finished"
 
 function report limit {
   let index 0
-  while ${index} < ${limit} {
+  while index < limit {
     calc index index + 1
-    if ${index} == 2 {
+    if index == 2 {
       continue
     }
-    if ${index} == 4 {
+    if index == 4 {
       break
     }
     calc doubled index * 2
-    print "Item ${index}: ${doubled}"
+    print f"Item {index}: {doubled}"
   }
   return
 }
@@ -127,7 +142,7 @@ function report limit {
 
 ## Including source files
 
-`include "relative/path.senda"` loads another script file into the same program. It is allowed only at the top level and takes one literal, nonempty path. Paths cannot contain NUL or `${...}` substitutions. A relative path is resolved from the directory of the file containing the `include`, not the process's current working directory. Forward slashes avoid escaping Windows backslashes inside quoted paths.
+`include "relative/path.senda"` loads another script file into the same program. It is allowed only at the top level and takes one literal, nonempty path. Paths cannot contain NUL or variable substitutions; formatted strings are not accepted. A relative path is resolved from the directory of the file containing the `include`, not the process's current working directory. Forward slashes avoid escaping Windows backslashes inside quoted paths.
 
 Each physical file is included only once, using its canonical identity; repeating an include does not repeat its top-level statements. An include that reaches a file still being loaded is a cycle and is rejected. Included files share the program's global variables and function definitions; inclusion does not create a module namespace or private scope. Top-level statements are inserted where the include appears. Functions can be called before their definition, including a definition in a later included file.
 
@@ -135,7 +150,7 @@ Each physical file is included only once, using its canonical identity; repeatin
 
 ```text
 call greeting "Ada" -> message
-print "${message}"
+print message
 include "greetings.senda"
 ```
 
@@ -143,7 +158,7 @@ include "greetings.senda"
 
 ```text
 function greeting name {
-  return "Hello ${name}"
+  return f"Hello {name}"
 }
 ```
 
@@ -157,9 +172,9 @@ See [include-demo.senda](../examples/include-demo.senda) and [greetings.senda](.
 | --- | --- |
 | `print "text"` | Write one line to standard output. |
 | `send "text"` | Send Unicode text to the foreground application using Windows `SendInput`. A non-elevated script cannot inject input into an elevated target. |
-| `key Ctrl+Shift+S` | Press and release a key chord, preserving keys already held by this script. Modifier prefixes are Ctrl (or Control), Alt, Shift, and Win. |
-| `keydown ShiftKey` | Hold a key until `keyup` or normal script shutdown. Repeating `keydown` for the same held key has no effect. |
-| `keyup ShiftKey` | Send a key release and remove that key from the script's held-key set. |
+| `key "Ctrl+Shift+S"` | Press and release a key chord, preserving keys already held by this script. Modifier prefixes are Ctrl (or Control), Alt, Shift, and Win. |
+| `keydown "ShiftKey"` | Hold a key until `keyup` or normal script shutdown. Repeating `keydown` for the same held key has no effect. |
+| `keyup "ShiftKey"` | Send a key release and remove that key from the script's held-key set. |
 | `sleep 500` | Wait an integer number of milliseconds from 0 to 3,600,000. The wait can be cancelled. |
 | `move 100 200` | Move the cursor to screen coordinates. Each coordinate must be an integer from -32,768 to 32,767. |
 | `click` | Left click at the cursor. |
@@ -167,11 +182,11 @@ See [include-demo.senda](../examples/include-demo.senda) and [greetings.senda](.
 | `run "notepad.exe"` | Ask the Windows shell to open a program or document. This command accepts one path or target, not a separate command-line argument list. |
 | `exit` | Stop the whole script, including from a function, and release its held keys. |
 
-Key names use Windows virtual-key names compatible with the earlier runtime, such as `Enter`, `Tab`, `F6`, `A`, `D1`, `ControlKey`, and `ShiftKey`. Chords accept named modifiers or compact symbols: `^` is Ctrl, `!` is Alt, `+` is Shift, and `#` is Win. Thus `^!q` means `Ctrl+Alt+Q`. A quoted chord may also have paired backticks, as in ``hotkey("`^!q`")``; the backticks are stripped from the chord. Modifier prefixes differ from standalone key names: use `key("^a")` for a chord and `keydown ControlKey` to hold Control. Mouse button names are not accepted as keyboard keys. `key`, `keydown`, `keyup`, and `hotkey` require literal key names; `${name}` substitution is not supported for these arguments. The parser validates them before execution.
+Key names use Windows virtual-key names compatible with the earlier runtime, such as `Enter`, `Tab`, `F6`, `A`, `D1`, `ControlKey`, and `ShiftKey`. Chords accept named modifiers or compact symbols: `^` is Ctrl, `!` is Alt, `+` is Shift, and `#` is Win. Thus `^!q` means `Ctrl+Alt+Q`. A quoted chord may also have paired backticks, as in ``hotkey("`^!q`")``; the backticks are stripped from the chord. Modifier prefixes differ from standalone key names: use `key("^a")` for a chord and `keydown "ControlKey"` to hold Control. Mouse button names are not accepted as keyboard keys. `key`, `keydown`, and `keyup` accept variables and formatted strings; literal values are validated before execution and dynamic values are validated before any input is sent. Top-level `hotkey` declarations still require static literal chords; variables and formatted strings are not accepted.
 
 ## Window targeting and waits
 
-Window commands accept a selector string, with variable substitution. Prefixes and matches are case insensitive using Windows ordinal comparison:
+Window commands accept a quoted selector, a bare variable containing a selector, or a formatted string such as `f"id:{editor}"`. Prefixes and matches are case insensitive using Windows ordinal comparison:
 
 | Selector | Match |
 | --- | --- |
@@ -185,11 +200,11 @@ Only visible top-level windows match; child controls and hidden windows do not. 
 | Statement | Meaning |
 | --- | --- |
 | `winfind editor "exe:notepad.exe"` | Store a matching window's decimal handle in `editor`, or `0` if none matches. |
-| `winactive focused "id:${editor}"` | Store `true` if the foreground window matches, otherwise `false`. |
+| `winactive focused f"id:{editor}"` | Store `true` if the foreground window matches, otherwise `false`. |
 | `winwait "exe:notepad.exe" 5000` | Wait until a matching visible window exists. |
-| `winwaitactive "id:${editor}" 2000` | Wait until the foreground window matches. |
-| `winwaitclose "id:${editor}" 5000` | Wait until no visible window matches. Hiding a window also satisfies this wait. |
-| `winactivate "id:${editor}" 2000` | Select an existing matching window, request restoration if minimized, request activation, and confirm that this window is foreground and restored. |
+| `winwaitactive f"id:{editor}" 2000` | Wait until the foreground window matches. |
+| `winwaitclose f"id:{editor}" 5000` | Wait until no visible window matches. Hiding a window also satisfies this wait. |
+| `winactivate f"id:{editor}" 2000` | Select an existing matching window, request restoration if minimized, request activation, and confirm that this window is foreground and restored. |
 
 All six commands also accept parentheses and commas, for example `winfind(editor, "exe:notepad.exe")`. Query destinations are literal variable names and follow the same local/global assignment rules as `let`; existing values are replaced. Results remain strings. Queries do not activate windows.
 
@@ -200,9 +215,9 @@ Windows can [deny foreground activation](https://learn.microsoft.com/en-us/windo
 ```text
 winwait("exe:notepad.exe", 5000)
 winfind(editor, "exe:notepad.exe")
-winactivate("id:${editor}", 2000)
-winactive(focused, "id:${editor}")
-print("Notepad focused: ${focused}")
+winactivate(f"id:{editor}", 2000)
+winactive(focused, f"id:{editor}")
+print(f"Notepad focused: {focused}")
 ```
 
 See [window-hotkey.senda](../examples/window-hotkey.senda) for a hotkey that targets Notepad. Literal selectors and query destinations are validated by `--check`; dynamic selectors and timeouts are validated when executed. Syntax checking does not inspect or activate desktop windows.
@@ -238,4 +253,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.6.9 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.7.0 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

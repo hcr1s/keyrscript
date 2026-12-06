@@ -23,7 +23,7 @@ $checked = & $exe --check $hotkey
 if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Hotkey syntax check failed.' }
 $inputScript = Join-Path $env:TEMP ('senda-input-' + [guid]::NewGuid().ToString('N') + '.senda')
 try {
-    Set-Content -LiteralPath $inputScript -Value @('keydown ShiftKey', 'keyup ShiftKey', 'key Ctrl+Alt+G')
+    Set-Content -LiteralPath $inputScript -Value @('keydown "ShiftKey"', 'keyup "ShiftKey"', 'key Ctrl+Alt+G')
     $checked = & $exe --check $inputScript
     if ($LASTEXITCODE -ne 0 -or $checked -ne 'Syntax OK') { throw 'Input syntax check failed.' }
     Set-Content -LiteralPath $inputScript -Value 'key Ctrl+NotAKey'

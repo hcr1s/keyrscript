@@ -6,14 +6,14 @@ namespace senda {
 namespace {
 bool space(char c) { return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\v' || c == '\f'; }
 bool digit(char c) { return c >= '0' && c <= '9'; }
-enum class Kind { end, value, quoted, number, symbol };
+enum class Kind { end, value, quoted, formatted, number, symbol };
 struct Token { Kind kind; std::string text; };
-struct Value { std::string text; bool name = false; };
+struct Value { std::string text; bool clipboard = false; };
 
 class Parser {
     std::string_view source;
     int line;
-    const std::function<std::string(const std::string&)>& expand;
+    const std::function<std::string(const std::string&, ArgumentKind)>& resolve;
     const std::function<std::string()>& clipboard;
     std::size_t position = 0;
     Token token{Kind::end, {}};
@@ -23,13 +23,15 @@ class Parser {
         if (depth > 64) fail("Conditions cannot nest more than 64 levels.");
     }
     bool delimiter(char c) const {
-        return space(c) || c == '(' || c == ')' || c == '<' || c == '>' || c == '=' || c == '!' || c == '#';
+        return space(c) || std::string_view("()+-*/%<>=!#").find(c) != std::string_view::npos;
     }
     void next() {
         while (position < source.size() && space(source[position])) ++position;
         if (position == source.size() || source[position] == '#') { token = {Kind::end, {}}; return; }
         char c = source[position];
-        if (c == '"') {
+        bool formatted = source.substr(position, 2) == "f\"";
+        if (formatted || c == '"') {
+            if (formatted) ++position;
             ++position;
             std::string text;
             bool closed = false;
@@ -49,7 +51,8 @@ class Parser {
                 text += c;
             }
             if (!closed) fail("Unclosed string in condition.");
-            token = {Kind::quoted, std::move(text)};
+            if (formatted) interpolate(text, true, line, {});
+            token = {formatted ? Kind::formatted : Kind::quoted, std::move(text)};
             return;
         }
         if (std::string_view("()+-*/%<>=!").find(c) != std::string_view::npos) {
@@ -99,7 +102,7 @@ class Parser {
         token = {Kind::value, std::string(source.substr(start, position - start))};
     }
     bool is(const char* text) const {
-        return token.kind != Kind::quoted && token.kind != Kind::end && lower(token.text) == text;
+        return token.kind != Kind::quoted && token.kind != Kind::formatted && token.kind != Kind::end && lower(token.text) == text;
     }
     bool take(const char* text) {
         if (!is(text)) return false;
@@ -112,8 +115,7 @@ class Parser {
         catch (const Error&) { return true; }
     }
     double number(const Value& value) const {
-        auto text = value.name ? expand("${" + value.text + "}") : value.text;
-        return numeric(text, line, "Arithmetic operands must contain finite numbers.");
+        return numeric(value.text, line, "Arithmetic operands must contain finite numbers.");
     }
     Value boolean(bool value) const { return {value ? "true" : "false"}; }
     Value atom(bool evaluate, int depth) {
@@ -129,8 +131,8 @@ class Parser {
         next();
         if (!evaluate) return {};
         if (current.kind == Kind::number) (void)numeric(current.text, line, "Condition number is outside the finite numeric range.");
-        bool name = current.kind == Kind::value && isName(current.text);
-        return {expand(current.text), name};
+        if (current.kind == Kind::value && lower(current.text) == "clipboard") return {"clipboard", true};
+        return {resolve(current.text, argumentKind(current.text, current.kind == Kind::quoted, current.kind == Kind::formatted))};
     }
     Value unary(bool evaluate, int depth) {
         depthCheck(depth);
@@ -173,7 +175,7 @@ class Parser {
         next();
         auto right = sum(evaluate, depth);
         if (!evaluate) return {};
-        if (lower(left.text) == "clipboard") left.text = clipboard();
+        if (left.clipboard) left.text = clipboard();
         if (op == "==" || op == "!=") return boolean((left.text == right.text) == (op == "=="));
         auto a = numeric(left.text, line, "Ordered comparisons require finite numbers.");
         auto b = numeric(right.text, line, "Ordered comparisons require finite numbers.");
@@ -207,20 +209,20 @@ class Parser {
     }
 public:
     Parser(const std::string& source, int line,
-        const std::function<std::string(const std::string&)>& expand,
+        const std::function<std::string(const std::string&, ArgumentKind)>& resolve,
         const std::function<std::string()>& clipboard)
-        : source(source), line(line), expand(expand), clipboard(clipboard) { next(); }
+        : source(source), line(line), resolve(resolve), clipboard(clipboard) { next(); }
     bool parse() {
-        auto result = disjunction(static_cast<bool>(expand), 0);
+        auto result = disjunction(static_cast<bool>(resolve), 0);
         if (token.kind != Kind::end) fail("Unexpected token in condition.");
-        return expand && truth(result);
+        return resolve && truth(result);
     }
 };
 }
 
 bool condition(const std::string& expression, int line,
-    const std::function<std::string(const std::string&)>& expand,
+    const std::function<std::string(const std::string&, ArgumentKind)>& resolve,
     const std::function<std::string()>& readClipboard) {
-    return Parser(expression, line, expand, readClipboard).parse();
+    return Parser(expression, line, resolve, readClipboard).parse();
 }
 }

@@ -76,7 +76,7 @@ $exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\tests\build\senda.
 $jobs = New-Object Collections.Generic.List[object]
 function Start-Script([string]$Source) {
     $path = Join-Path $env:TEMP ('senda-windows-' + [guid]::NewGuid().ToString('N') + '.senda')
-    [IO.File]::WriteAllText($path, "print ready`n" + $Source, (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText($path, "print `"ready`"`n" + $Source, (New-Object Text.UTF8Encoding($false)))
     $process = New-Object Diagnostics.Process
     $process.StartInfo.FileName = $exe
     $process.StartInfo.Arguments = '"' + $path + '"'
@@ -113,20 +113,20 @@ try {
         Finish-Script (Start-Script ('winfind found "'+$selector+"`"`nprint `${found}")) ([string]$id)
     }
     $processName = [IO.Path]::GetFileName([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName)
-    Finish-Script (Start-Script ('winfind found "exe:'+$processName+"`"`nif `${found} > 0 {`nprint found`n}")) 'found'
+    Finish-Script (Start-Script ('winfind found "exe:'+$processName+"`"`nif `${found} > 0 {`nprint `"found`"`n}")) 'found'
     Finish-Script (Start-Script ('winfind found "id:'+$fixture.Child.ToInt64()+"`"`nprint `${found}")) '0'
     $fixture.Show($false)
     Finish-Script (Start-Script ("winfind found id:$id`nprint `${found}")) '0'
-    $job = Start-Script ('winwait "title:'+$title+"`" 3000`nprint appeared")
+    $job = Start-Script ('winwait "title:'+$title+"`" 3000`nprint `"appeared`"")
     if ($job.Process.WaitForExit(100)) { throw 'Window wait returned before appearance.' }
     $fixture.Show($true)
     Finish-Script $job 'appeared'
-    $job = Start-Script ("winwaitclose id:$id 3000`nprint gone")
+    $job = Start-Script ("winwaitclose id:$id 3000`nprint `"gone`"")
     if ($job.Process.WaitForExit(100)) { throw 'Close wait returned while window was visible.' }
     $fixture.Show($false)
     Finish-Script $job 'gone'
     $fixture.Show($true)
-    $job = Start-Script ("winwaitclose id:$id 150`nprint shouldNotRun")
+    $job = Start-Script ("winwaitclose id:$id 150`nprint `"shouldNotRun`"")
     if (-not $job.Process.WaitForExit(3000) -or -not $job.Out.Wait(1000) -or -not $job.Err.Wait(1000) -or
         $job.Process.ExitCode -eq 0 -or $job.Out.Result -ne '' -or $job.Err.Result -notmatch 'Line 2: Window wait timed out') {
         throw 'Close wait did not stop execution on timeout.'
