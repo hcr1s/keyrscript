@@ -16,6 +16,7 @@ void setSource(std::vector<Statement>& statements, const std::string& path) {
         statement.source = path;
         setSource(statement.body, path);
         setSource(statement.otherwise, path);
+        setSource(statement.finalizer, path);
     }
 }
 

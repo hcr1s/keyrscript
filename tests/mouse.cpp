@@ -64,6 +64,8 @@ int main() {
         reset(); run("mousedown(\"x1\")\nmousedown(\"x1\")\nexit()\n");
         require(events.size() == 2, "Repeated press was not suppressed."); balanced(MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, XBUTTON1);
         reset(); run("mousedown(\"middle\")\nprint(missing)\n", 1); balanced(MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP);
+        reset(); run("try {\nmousedown(\"middle\")\nthrow(\"fixture\")\n}\ncatch problem {\n}\nfinally {\nmouseup(\"middle\")\n}\n");
+        require(events.size() == 2, "Caught failure/finally sent duplicate button releases."); balanced(MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP);
         reset(); run("mousedown(\"left\")\nclick()\n", 1);
         require(events.size() == 2, "Click changed an already-held button."); balanced(MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP);
         reset(); run("mousedown(\"right\")\ndrag(120,240,0,\"right\")\n", 1);

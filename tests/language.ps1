@@ -806,4 +806,166 @@ foreach ($source in @('argcount("n")','arg("value",1)','arg(value)','scriptpath(
 foreach ($source in @('envget(value,"")','envexists(found,"a=b")','envset("a=b","x")','envdelete("")','setworkdir(missing)')) {
     Assert-Error "Runtime context validation: $source" $source
 }
+Assert-Output 'Catch receives diagnostic and failed assignment preserves destination' @'
+let result "unchanged"
+try {
+  calc result sqrt(-1)
+  print("unreachable")
+}
+catch problem {
+  strfind(at, problem, "Line 3:")
+  if at <= 0 {
+    print(missing)
+  }
+  strfind(at, problem, "sqrt")
+  if at <= 0 {
+    print(missing)
+  }
+  print("caught")
+}
+finally {
+  print(result)
+}
+print("continued")
+'@ "caught`nunchanged`ncontinued"
+Assert-Output 'Successful try skips catch and preserves catch destination' @'
+let problem "existing"
+try {
+  print("body")
+}
+catch problem {
+  print("unreachable")
+}
+finally {
+  print("cleanup")
+}
+print(problem)
+try {
+  print("no catch")
+}
+finally {
+}
+'@ "body`ncleanup`nexisting`nno catch"
+Assert-Output 'Nested errors propagate after inner cleanup' @'
+try {
+  try {
+    throw("first")
+  }
+  finally {
+    print("inner cleanup")
+  }
+}
+catch problem {
+  strfind(at,problem,"first")
+  if at <= 0 {
+    print(missing)
+  }
+  print("outer caught")
+}
+finally {
+  print("outer cleanup")
+}
+'@ "inner cleanup`nouter caught`nouter cleanup"
+Assert-Output 'Error in catch propagates after finally' @'
+try {
+  try {
+    throw "first"
+  }
+  catch problem {
+    throw "second"
+  }
+  finally {
+    print("cleanup")
+  }
+}
+catch problem {
+  strfind(at,problem,"second")
+  if at <= 0 {
+    print(missing)
+  }
+  print("caught second")
+}
+'@ "cleanup`ncaught second"
+Assert-Output 'Cleanup error supersedes pending error' @'
+try {
+  try {
+    throw "first"
+  }
+  finally {
+    throw "cleanup failed"
+  }
+}
+catch problem {
+  strfind(at,problem,"cleanup failed")
+  if at <= 0 {
+    print(missing)
+  }
+  print("caught cleanup")
+}
+'@ 'caught cleanup'
+Assert-Output 'Finally runs before return while preserving evaluated result' @'
+call compute -> result
+print(result)
+function compute {
+  let value "original"
+  try {
+    return value
+  }
+  finally {
+    let value "changed"
+    print(value)
+  }
+}
+'@ "changed`noriginal"
+Assert-Output 'Finally runs on loop transfers and permits local loop transfers' @'
+repeat 2 {
+  try {
+    continue
+  }
+  finally {
+    repeat 2 {
+      break
+    }
+    print("continue cleanup")
+  }
+  print("unreachable")
+}
+repeat 2 {
+  try {
+    break
+  }
+  finally {
+    print("break cleanup")
+  }
+}
+'@ "continue cleanup`ncontinue cleanup`nbreak cleanup"
+Assert-Output 'Catch destination uses current function scope after callee failure' @'
+let problem "outer"
+call recover
+print(problem)
+function recover {
+  try {
+    call fail
+  }
+  catch problem {
+    strfind(at,problem,"callee failure")
+    if at <= 0 {
+      print(missing)
+    }
+    print("recovered")
+  }
+}
+function fail {
+  let problem "callee"
+  throw f"calculated {problem} failure"
+}
+'@ "recovered`nouter"
+foreach ($body in @("exit()", "throw(`"oops`")")) {
+    Assert-Output 'Exit cannot be trapped or delayed by finally' ("try {`nprint(`"before`")`n$body`n}`ncatch problem {`nexit()`n}`nfinally {`nprint(`"unreachable`")`n}`nprint(`"unreachable`")") 'before'
+}
+Assert-Error 'Uncaught explicit throw' 'throw("oops")'
+Assert-Error 'Try finally does not swallow errors' "try {`nthrow(`"oops`")`n}`nfinally {`n}"
+foreach ($source in @("try {`n}","catch problem {`n}","finally {`n}","try {`n}`ncatch {`n}","try {`n}`ncatch `"problem`" {`n}","try {`n}`ncatch false {`n}","try {`n}`nfinally extra {`n}","try {`n}`nfinally {`n}`ncatch problem {`n}","try {`n}`ncatch a {`n}`ncatch b {`n}","try {`n}`nfinally {`n}`nfinally {`n}","try {`n}`nprint(`"gap`")`ncatch a {`n}","try {`n}`ncatch a {`ncall missing`n}","try {`n}`nfinally {`ncall missing`n}","function f {`ntry {`n}`nfinally {`nreturn 1`n}`n}","repeat 1 {`ntry {`n}`nfinally {`nbreak`n}`n}","repeat 1 {`ntry {`n}`nfinally {`ncontinue`n}`n}",'throw()','throw("a","b")')) {
+    Assert-Error "Structured error syntax: $source" $source -Check
+}
 Write-Output "Senda language checks passed ($script:passed cases)."

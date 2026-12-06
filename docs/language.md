@@ -1,4 +1,4 @@
-# Senda language reference (0.7.5)
+# Senda language reference (0.7.6)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -108,6 +108,36 @@ Arguments/results use the same finite double arithmetic as `calc`. Invalid domai
 `--check` validates function names, argument counts, separators, and nesting without calculating. Short-circuited conditions likewise validate unused calls but do not evaluate their arguments or results: `true or sqrt(-1) > 0` succeeds, while `true or unknown(1) > 0` is a syntax error. Calls share the existing 64-level expression nesting limit. User-defined function calls, text command calls, and arbitrary callbacks inside expressions are still missing.
 
 See [math.senda](../examples/math.senda) for a runnable example.
+
+## Errors and cleanup
+
+Use `try` to protect runtime operations, `catch name` to handle an error, and `finally` for cleanup on ordinary completion or error propagation. `throw(message)` raises an error with the current source file and line; the whitespace form `throw message` also works. The value may be quoted text, a variable, or a formatted string.
+
+```text
+let result "unchanged"
+try {
+  calc result sqrt(-1)
+}
+catch problem {
+  print(f"Calculation failed: {problem}")
+}
+finally {
+  print(f"Result: {result}")
+}
+print("Continuing")
+```
+
+A `try` must have a `catch`, a `finally`, or both. Each block uses the existing brace syntax, with closing braces on their own lines. The catch/finally blocks must immediately follow the associated try at the same nesting level, allowing blank lines/comments between them. At most one catch and one finally are allowed, and catch must come first. There is no try/else form.
+
+`catch name` requires an unquoted variable name. It stores the complete diagnostic as a string, including the original source file/line, in the current function/global scope. It runs only if the protected body raises a runtime error; on success it leaves that variable untouched. Execution resumes after the whole try/catch/finally sequence when the error is handled. Errors from called functions propagate to the caller's handler after the callee's local scope is removed. Errors raised inside a catch are not recaught by that same catch; an enclosing try can handle them.
+
+`finally` runs after ordinary completion, a handled/unhandled runtime error, `return`, `break`, or `continue`. A pending return value is evaluated before cleanup runs. An error in finally replaces the pending error or control-flow transfer and can be caught by an outer try. A return cannot leave a finally block; break/continue may target only loops nested inside that finally. Calling a function that returns normally from within cleanup is allowed.
+
+**Stopping takes precedence over cleanup.** `exit`, the stop hotkey, tray exit, and console cancellation do not enter pending finally blocks and can interrupt one already running. A forced process termination also cannot guarantee cleanup. Senda still attempts its own held-input release during normal runtime shutdown. This behavior matches the distinction between ordinary cleanup and direct termination described in [AutoHotkey's finally documentation](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/Finally.htm).
+
+Only runtime errors can be caught. Syntax errors, invalid function calls discovered while loading, and source/include loading failures happen before execution. Error handling does not roll back earlier actions or restore clipboard/environment/window state automatically. Use explicit cleanup where appropriate. Catch values are currently strings; typed error objects, filtered/multiple catches, original-error rethrow, and unhandled-error callbacks remain missing.
+
+See [errors.senda](../examples/errors.senda) for a safe runnable example.
 
 ## Text processing
 
@@ -410,7 +440,7 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 
 ## Validation and limits
 
-`--check` loads the entry file and its included source files, then validates statement syntax, block placement, arithmetic grammar, literal keys, function definitions and calls, result destinations, argument counts, and valid placement of `return`, `break`, and `continue`. It does not execute a script, resolve runtime variable values, check whether a hotkey is available, or verify desktop access. Parse and runtime script diagnostics identify the source file and line.
+`--check` loads the entry file and its included source files, then validates statement syntax, block placement, arithmetic grammar, literal keys, function definitions and calls, result destinations, argument counts, handler ordering, and valid placement of `return`, `break`, and `continue`. It does not execute a script, resolve runtime variable values, check whether a hotkey is available, or verify desktop access. Parse and runtime script diagnostics identify the source file and line.
 
 - Block nesting is limited to 64 levels.
 - Active function calls are limited to 64 levels, including recursive calls.
@@ -418,4 +448,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.7.5 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.7.6 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

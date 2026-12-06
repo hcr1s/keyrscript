@@ -189,7 +189,7 @@ std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
         "winfind", "winactive", "winactivate", "winwait", "winwaitactive", "winwaitclose",
         "mousedown", "mouseup", "scroll", "scrollx", "moverel", "mousepos", "drag",
         "keystate", "mousestate", "keywait", "mousewait", "clipread", "clipwait",
-        "argcount", "arg", "scriptpath", "scriptdir", "workdir", "setworkdir", "envget", "envexists", "envset", "envdelete"
+        "argcount", "arg", "scriptpath", "scriptdir", "workdir", "setworkdir", "envget", "envexists", "envset", "envdelete", "throw"
     };
     auto start = line.find_first_not_of(" \t\r");
     if (start == std::string_view::npos || !identifierStart(line[start])) return std::nullopt;
@@ -272,6 +272,17 @@ void validateCalls(const std::vector<Statement>& statements, const std::unordere
         }
         validateCalls(statement.body, functions);
         validateCalls(statement.otherwise, functions);
+        validateCalls(statement.finalizer, functions);
+    }
+}
+
+void validateBlocks(const std::vector<Statement>& statements) {
+    for (const auto& statement : statements) {
+        if (statement.command == "try" && statement.errorName.empty() && !statement.hasFinally)
+            throw Error(statement.line, "'try' requires a following catch or finally block.");
+        validateBlocks(statement.body);
+        validateBlocks(statement.otherwise);
+        validateBlocks(statement.finalizer);
     }
 }
 
@@ -426,7 +437,8 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         {"mousedown", 1}, {"mouseup", 1}, {"scroll", 1}, {"scrollx", 1}, {"moverel", 2}, {"mousepos", 2},
         {"keystate", 2}, {"mousestate", 2}, {"keywait", 3}, {"mousewait", 3}, {"clipread", 1}, {"clipwait", 1},
         {"argcount", 1}, {"arg", 2}, {"scriptpath", 1}, {"scriptdir", 1}, {"workdir", 1}, {"setworkdir", 1},
-        {"envget", 2}, {"envexists", 2}, {"envset", 2}, {"envdelete", 1}
+        {"envget", 2}, {"envexists", 2}, {"envset", 2}, {"envdelete", 1},
+        {"try", 0}, {"catch", 1}, {"finally", 0}, {"throw", 1}
     };
     std::vector<Statement> root;
     std::vector<Statement> frames;
@@ -450,6 +462,12 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
             if (complete.command == "else") {
                 current.back().otherwise = std::move(complete.body);
                 current.back().hasOtherwise = true;
+            } else if (complete.command == "catch") {
+                current.back().otherwise = std::move(complete.body);
+                current.back().errorName = std::move(complete.arguments[0]);
+            } else if (complete.command == "finally") {
+                current.back().finalizer = std::move(complete.body);
+                current.back().hasFinally = true;
             } else current.push_back(std::move(complete));
             continue;
         }
@@ -506,7 +524,8 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
             bool expressionCondition = (command == "if" || command == "while") && !statement.expression.empty();
             if (!expressionCondition && arguments.size() != found->second) throw Error(line, "'" + command + "' expects " + std::to_string(found->second) + " argument(s).");
         }
-        bool block = command == "repeat" || command == "if" || command == "while" || command == "else" || command == "hotkey" || command == "function";
+        bool block = command == "repeat" || command == "if" || command == "while" || command == "else" || command == "hotkey" || command == "function" ||
+            command == "try" || command == "catch" || command == "finally";
         if (block != opens) throw Error(line, block ? "Expected '{'." : "Unexpected '{'.");
         if ((command == "let" || command == "calc") && (tokens[1].quoted || !isVariableName(arguments[0])))
             throw Error(line, "Expected a variable name (reserved words cannot be assigned).");
@@ -523,11 +542,20 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         auto& current = frames.empty() ? root : frames.back().body;
         if (command == "else" && (current.empty() || current.back().command != "if" || current.back().hasOtherwise))
             throw Error(line, "'else' must follow an if block.");
+        if (command == "catch" || command == "finally") {
+            if (current.empty() || current.back().command != "try" || current.back().hasFinally ||
+                (command == "catch" && !current.back().errorName.empty()))
+                throw Error(line, "'" + command + "' must follow a try block, with catch before finally.");
+            if (command == "catch" && (tokens[1].quoted || !isVariableName(arguments[0])))
+                throw Error(line, "Catch destination must be a variable name.");
+        }
         if (command == "return" && std::none_of(frames.begin(), frames.end(), [](const Statement& frame) { return frame.command == "function"; }))
             throw Error(line, "'return' is only valid inside a function.");
+        if (command == "return" && std::any_of(frames.begin(), frames.end(), [](const Statement& frame) { return frame.command == "finally"; }))
+            throw Error(line, "'return' cannot leave a finally block.");
         if (command == "break" || command == "continue") {
             bool loop = false;
-            for (auto frame = frames.rbegin(); frame != frames.rend() && frame->command != "function"; ++frame)
+            for (auto frame = frames.rbegin(); frame != frames.rend() && frame->command != "function" && frame->command != "finally"; ++frame)
                 if (frame->command == "repeat" || frame->command == "while") { loop = true; break; }
             if (!loop) throw Error(line, "'" + command + "' is only valid inside a loop.");
         }
@@ -571,6 +599,7 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         } else current.push_back(std::move(statement));
     }
     if (!frames.empty()) throw Error(frames.back().line, "Block is missing a closing brace.");
+    validateBlocks(root);
     if (checkFunctions) validateFunctions(root);
     return root;
 }

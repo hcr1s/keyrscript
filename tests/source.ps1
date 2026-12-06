@@ -121,6 +121,18 @@ try {
     $main = Write-Fixture 'math-syntax/main.senda' "print `"unreachable`"`ninclude helper.senda"
     Assert-SourceError 'Included invalid skipped math call fails before execution' $main '(?s)helper\.senda.*[Ll]ine 2:'
 
+    $failure = Write-Fixture 'caught/helper.senda' "function fail {`nthrow(`"fixture failure`")`n}"
+    $main = Write-Fixture 'caught/main.senda' "include helper.senda`ntry {`ncall fail`n}`ncatch problem {`nprint(problem)`n}"
+    Assert-SourceOutput 'Caught errors retain originating included file' $main ($failure + ': Line 2: fixture failure')
+
+    [void](Write-Fixture 'finally/helper.senda' "function fail {`ntry {`n}`nfinally {`nthrow(`"cleanup failed`")`n}`n}")
+    $main = Write-Fixture 'finally/main.senda' "include helper.senda`ncall fail"
+    Assert-SourceError 'Finally runtime errors retain included source location' $main '(?s)helper\.senda.*[Ll]ine 5:'
+
+    [void](Write-Fixture 'finally-call/helper.senda' "try {`n}`nfinally {`ncall missing`n}")
+    $main = Write-Fixture 'finally-call/main.senda' "print `"unreachable`"`ninclude helper.senda"
+    Assert-SourceError 'Finally calls are validated before execution' $main '(?s)helper\.senda.*[Ll]ine 4:'
+
     $main = Write-Fixture 'invalid-utf8/main.senda' "print `"unreachable`"`ninclude invalid.senda"
     $invalid = Write-Fixture 'invalid-utf8/invalid.senda' ''
     [IO.File]::WriteAllBytes($invalid, [byte[]]@(0xC0, 0xAF))

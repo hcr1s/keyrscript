@@ -11,6 +11,7 @@
 #include <climits>
 #include <cstdio>
 #include <filesystem>
+#include <exception>
 #include <map>
 #include <set>
 
@@ -308,6 +309,24 @@ class Host {
         return true;
     }
 
+    void executeTry(const Statement& statement) {
+        std::exception_ptr pending;
+        try {
+            try { execute(statement.body); }
+            catch (const Error& error) {
+                if (statement.errorName.empty()) throw;
+                assign(statement.errorName, error.what());
+                execute(statement.otherwise);
+            }
+        } catch (Flow flow) {
+            // Stopping a script must not enter potentially unbounded cleanup code.
+            if (flow == Flow::exit) throw;
+            pending = std::current_exception();
+        } catch (...) { pending = std::current_exception(); }
+        execute(statement.finalizer);
+        if (pending) std::rethrow_exception(pending);
+    }
+
     void execute(const std::vector<Statement>& statements) {
         for (const auto& statement : statements) {
             checkpoint();
@@ -326,6 +345,8 @@ class Host {
                         args[i] = resolve(args[i], statement.argumentKinds[i], statement.line);
                 }
                 if (command == "let") assign(args[0], args[1]);
+                else if (command == "try") executeTry(statement);
+                else if (command == "throw") throw Error(statement.line, args[0], statement.source);
                 else if (textCommand) assign(args[0], evaluateText(command, args, statement.line));
                 else if (command == "argcount") assign(args[0], std::to_string(scriptArguments.size()));
                 else if (command == "arg") {

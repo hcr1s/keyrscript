@@ -1,0 +1,11 @@
+let result "unchanged"
+try {
+  calc result sqrt(-1)
+}
+catch problem {
+  print(f"Could not calculate: {problem}")
+}
+finally {
+  print(f"Result: {result}")
+}
+print("The script continued after handling the error.")

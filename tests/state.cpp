@@ -79,6 +79,10 @@ int main() {
         reset(); run("clipwait(0)\n", 1); require(opens == 0, "Clipboard timeout opened the clipboard.");
         reset(); cancelClip = true; run("clipwait(3600000)\nprint(missing)\n");
         reset(); busy = true; run("clipread(text)\n", 1); require(opens == 10, "Clipboard busy retry policy changed.");
+        reset(); busy = true;
+        run("let text \"unchanged\"\ntry {\nclipread(text)\n}\ncatch problem {\nif text != \"unchanged\" {\nprint(missing)\n}\n}\nfinally {\nlet done true\n}\nif not done {\nprint(missing)\n}\n");
+        require(opens == 10, "Caught clipboard failure did not preserve retry/close behavior.");
+        reset(); run("try {\nkeywait(\"F6\",\"down\",0)\n}\ncatch problem {\nkeystate(pressed,\"F6\")\nif pressed {\nprint(missing)\n}\n}\n");
         reset(); run("keywait(\"F6\",\"down\",-1)\n", 1); require(stateReads == 0, "Invalid timeout queried input.");
         reset(); run("clipwait(-1)\n", 1); require(clipReads == 0, "Invalid timeout queried clipboard.");
         std::cout << "Simulated state/clipboard checks passed: scope, current-state bits, transitions, timeouts, cancellation, Unicode reads, clear, format availability, busy handling, and validation. No real clipboard or input state accessed.\n";

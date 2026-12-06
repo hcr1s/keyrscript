@@ -22,8 +22,11 @@ struct Statement {
     std::vector<ArgumentKind> argumentKinds;
     std::vector<Statement> body;
     std::vector<Statement> otherwise;
+    std::vector<Statement> finalizer;
     int line = 0;
     bool hasOtherwise = false;
+    bool hasFinally = false;
+    std::string errorName;
     std::string destination;
     std::string expression;
     std::string source;

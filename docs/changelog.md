@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.6 - 2026-12-06
+
+- Add `try`, `catch name`, `finally`, and `throw` for runtime error recovery, preserving original file/line diagnostics across functions and included files.
+- Run cleanup on ordinary completion, errors, returns, and loop transfers. Prevent return/break/continue from escaping cleanup; keep exit/cancellation immediate.
+- Validate handler ordering and all function calls in handlers/cleanup before execution. Add nested-error, scope, control-transfer, cancellation, and simulated automation recovery tests.
+
 ## 0.7.5 - 2026-12-06
 
 - Accept script arguments through the CLI and GUI launcher; add `argcount` and `arg`, preserving Unicode, empty values, spaces, quotes, and option-looking text.

@@ -24,7 +24,10 @@ public static class ScriptControlProbe {
 }
 '@
 $exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\tests\build\senda.exe'))
-foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000', 'winwait("id:0", 3600000)', 'winwaitactive("id:0", 3600000)', @'
+foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000', 'winwait("id:0", 3600000)', 'winwaitactive("id:0", 3600000)',
+"try {`nwhile true {`n}`n}`ncatch problem {`nprint(`"unreachable`")`n}`nfinally {`nprint(`"unreachable`")`n}",
+"try {`nthrow(`"fixture`")`n}`ncatch problem {`nwhile true {`n}`n}`nfinally {`nprint(`"unreachable`")`n}",
+"try {`n}`nfinally {`nwhile true {`n}`n}", @'
 call outer -> result
 print "should not reach capture"
 function outer {
