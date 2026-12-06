@@ -1,6 +1,6 @@
-# Senda language reference (0.6.2)
+# Senda language reference (0.6.3)
 
-Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window; a tray icon stays visible while a hotkey script runs and offers an Exit menu. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
+Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
 ## Statements, strings, and comments
 

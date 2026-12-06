@@ -22,18 +22,92 @@ BOOL WINAPI consoleControl(DWORD event) {
 enum class Flow { exit, breaking, continuing };
 struct Return { std::string value; };
 constexpr UINT trayMessage = WM_APP + 1;
+constexpr UINT showTerminalCommand = 1;
+constexpr UINT editScriptCommand = 2;
+constexpr UINT exitScriptCommand = 3;
+struct LauncherUi {
+    std::wstring name;
+    std::wstring path;
+    std::wstring log;
+    HWND terminal = nullptr;
+    HWND edit = nullptr;
+    bool active = false;
+};
+LauncherUi launcher;
+
+LRESULT CALLBACK terminalWindow(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == WM_SIZE && launcher.edit) {
+        MoveWindow(launcher.edit, 0, 0, LOWORD(lparam), HIWORD(lparam), TRUE);
+        return 0;
+    }
+    if (message == WM_CLOSE) { ShowWindow(window, SW_HIDE); return 0; }
+    return DefWindowProcW(window, message, wparam, lparam);
+}
+
+void showTerminal(HWND owner) {
+    if (!launcher.terminal) {
+        WNDCLASSW type{};
+        type.lpfnWndProc = terminalWindow;
+        type.hInstance = GetModuleHandleW(nullptr);
+        type.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+        type.lpszClassName = L"SendaTerminalWindow";
+        if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
+            MessageBoxW(owner, L"Cannot register the terminal window.", L"Senda", MB_OK | MB_ICONERROR);
+            return;
+        }
+        auto title = L"Senda terminal - " + launcher.name;
+        launcher.terminal = CreateWindowExW(0, type.lpszClassName, title.c_str(), WS_OVERLAPPEDWINDOW,
+            CW_USEDEFAULT, CW_USEDEFAULT, 720, 420, nullptr, nullptr, type.hInstance, nullptr);
+        if (!launcher.terminal) {
+            MessageBoxW(owner, L"Cannot create the terminal window.", L"Senda", MB_OK | MB_ICONERROR);
+            return;
+        }
+        launcher.edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
+            WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
+            0, 0, 700, 380, launcher.terminal, nullptr, type.hInstance, nullptr);
+        if (!launcher.edit) {
+            DestroyWindow(launcher.terminal);
+            launcher.terminal = nullptr;
+            MessageBoxW(owner, L"Cannot create the terminal output view.", L"Senda", MB_OK | MB_ICONERROR);
+            return;
+        }
+        SendMessageW(launcher.edit, EM_LIMITTEXT, 65536, 0);
+        SetWindowTextW(launcher.edit, launcher.log.c_str());
+    }
+    ShowWindow(launcher.terminal, SW_SHOW);
+    ShowWindow(launcher.terminal, SW_RESTORE);
+    SetForegroundWindow(launcher.terminal);
+}
 
 LRESULT CALLBACK messageWindow(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == trayMessage && wparam == 1 && lparam == WM_LBUTTONDBLCLK) {
+        showTerminal(window);
+        return 0;
+    }
+    if (message == WM_COMMAND && launcher.active) {
+        if (LOWORD(wparam) == showTerminalCommand) showTerminal(window);
+        else if (LOWORD(wparam) == editScriptCommand) {
+            auto arguments = L"\"" + launcher.path + L"\"";
+            if (reinterpret_cast<INT_PTR>(ShellExecuteW(window, L"open", L"notepad.exe", arguments.c_str(), nullptr, SW_SHOWNORMAL)) <= 32)
+                MessageBoxW(window, L"Cannot open the script in Notepad.", L"Senda", MB_OK | MB_ICONERROR);
+        } else if (LOWORD(wparam) == exitScriptCommand) PostQuitMessage(0);
+        return 0;
+    }
     if (message == trayMessage && wparam == 1 && (lparam == WM_RBUTTONUP || lparam == WM_CONTEXTMENU)) {
         HMENU menu = CreatePopupMenu();
         if (menu) {
-            AppendMenuW(menu, MF_STRING, 1, L"Exit Senda");
+            AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, launcher.name.c_str());
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(menu, MF_STRING, showTerminalCommand, L"Show terminal");
+            AppendMenuW(menu, MF_STRING, editScriptCommand, L"Edit script");
+            AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(menu, MF_STRING, exitScriptCommand, L"Exit Senda");
             POINT cursor{};
             GetCursorPos(&cursor);
             SetForegroundWindow(window);
-            if (TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, cursor.x, cursor.y, 0, window, nullptr) == 1)
-                PostQuitMessage(0);
+            TrackPopupMenu(menu, TPM_RIGHTBUTTON, cursor.x, cursor.y, 0, window, nullptr);
             DestroyMenu(menu);
+            PostMessageW(window, WM_NULL, 0, 0);
         }
         return 0;
     }
@@ -41,6 +115,17 @@ LRESULT CALLBACK messageWindow(HWND window, UINT message, WPARAM wparam, LPARAM 
 }
 
 void output(const std::string& text, bool error = false) {
+    if (launcher.active) {
+        auto line = wide(text + "\r\n");
+        launcher.log += line;
+        if (launcher.log.size() > 65536) {
+            launcher.log.erase(0, launcher.log.size() - 65536);
+            if (launcher.edit) SetWindowTextW(launcher.edit, launcher.log.c_str());
+        } else if (launcher.edit) {
+            SendMessageW(launcher.edit, EM_SETSEL, static_cast<WPARAM>(-1), static_cast<LPARAM>(-1));
+            SendMessageW(launcher.edit, EM_REPLACESEL, FALSE, reinterpret_cast<LPARAM>(line.c_str()));
+        }
+    }
     HANDLE handle = GetStdHandle(error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
     if (!handle || handle == INVALID_HANDLE_VALUE) {
         try { auto value = wide(text + "\n"); OutputDebugStringW(value.c_str()); } catch (...) {}
@@ -260,7 +345,7 @@ class Host {
     }
 
 public:
-    explicit Host(const std::vector<Statement>& source, bool launch) : script(source) {
+    explicit Host(const std::vector<Statement>& source, bool launch, const std::filesystem::path& path) : script(source) {
         for (const auto& statement : script)
             if (statement.command == "function") functions.emplace(lower(statement.arguments[0]), &statement);
         WNDCLASSW type{};
@@ -272,21 +357,27 @@ public:
         window = CreateWindowExW(0, type.lpszClassName, L"Senda", 0, 0, 0, 0, 0, nullptr, nullptr, type.hInstance, nullptr);
         if (!window) throw std::runtime_error("Cannot create Windows message window.");
         if (launch) {
+            launcher.name = path.filename().wstring();
+            launcher.path = std::filesystem::absolute(path).wstring();
             tray.cbSize = sizeof(tray);
             tray.hWnd = window;
             tray.uID = 1;
             tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
             tray.uCallbackMessage = trayMessage;
             tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-            wcscpy_s(tray.szTip, L"Senda script running");
+            auto tip = launcher.name + L" - Senda";
+            wcsncpy_s(tray.szTip, tip.c_str(), _TRUNCATE);
             if (!Shell_NotifyIconW(NIM_ADD, &tray)) {
                 DestroyWindow(window);
                 throw std::runtime_error("Cannot create Senda tray icon.");
             }
+            launcher.active = true;
         }
     }
     ~Host() {
         if (tray.cbSize) Shell_NotifyIconW(NIM_DELETE, &tray);
+        if (launcher.terminal) DestroyWindow(launcher.terminal);
+        launcher = {};
         for (const auto& [id, statement] : hotkeys) UnregisterHotKey(window, id);
         for (auto key : held) try { sendKey(key, false); } catch (...) {}
         DestroyWindow(window);
@@ -331,7 +422,7 @@ int sendaMain(int argc, wchar_t** argv) {
         if (!check && !launch && argc != 2) throw std::runtime_error(usage);
         auto script = loadScript(std::filesystem::path(argv[(check || launch) ? 2 : 1]));
         if (check) { output("Syntax OK"); return 0; }
-        return Host(script, launch).run();
+        return Host(script, launch, std::filesystem::path(argv[(check || launch) ? 2 : 1])).run();
     } catch (const std::exception& error) {
         if (launch) {
             try { MessageBoxW(nullptr, wide(error.what()).c_str(), L"Senda script error", MB_OK | MB_ICONERROR); } catch (...) {}

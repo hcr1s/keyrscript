@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.6.3] - 2026-12-06
+
+- Show the script name in the tray tooltip and context menu.
+- Add **Show terminal**, a closable read-only window for recent `print` output, and **Edit script** to the tray menu. Double-clicking the tray icon also opens the terminal.
+
 ## [v0.6.2] - 2026-12-06
 
 - Added `senda-run.exe`, a GUI subsystem launcher for double-clicked scripts. It creates no console window and adds a notification-area icon with an Exit menu while running.
