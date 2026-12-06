@@ -45,13 +45,17 @@ function greet name {
 
 The [language reference](docs/language.md) describes every implemented statement, scope rule, limit, and exit code. The [examples](examples) include console-only scripts and a global hotkey script. Run [include-demo.senda](examples/include-demo.senda) to see a function loaded from another file and its return value captured. Include paths resolve relative to the file containing the `include`, so the example also works when launched from a different directory. Future language and tooling work is listed in the [roadmap](docs/roadmap.md).
 
+## Project layout
+
+`src/` holds the interpreter, `tests/` holds automated checks, `examples/` holds scripts shipped to users, `docs/` holds the reference, and `tools/` holds build and install scripts. Generated binaries and personal test scripts belong in [local/](local/README.md): `local/build/` for outputs and `local/scratch/` for experiments. Git ignores those contents; only `local/README.md` is tracked. Older build files are retained in `local/archive/` on this checkout.
+
 ## Build and contribute
 
 Build on Windows with [Zig's C++ compiler](https://ziglang.org/download/). The build recipe uses C++20 with Zig 0.17.1. The compiler is a development dependency, not something end users install:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1 -Zig C:\tools\zig\zig.exe
-.\publish\senda.exe examples\hello.senda
+.\local\build\senda.exe examples\hello.senda
 ```
 
 Run the automated checks:

@@ -1,7 +1,7 @@
 param([string]$Zig = $(if ($env:SENDA_ZIG) { $env:SENDA_ZIG } else { 'zig' }))
 $ErrorActionPreference = 'Stop'
 $example = Join-Path $PSScriptRoot '..\examples\hello.senda'
-$publish = Join-Path $PSScriptRoot '..\publish'
+$publish = Join-Path $PSScriptRoot '..\local\build'
 & (Join-Path $PSScriptRoot '..\tools\build.ps1') -Zig $Zig
 $exe = Join-Path $publish 'senda.exe'
 $isolated = Join-Path $env:TEMP ('senda-' + [guid]::NewGuid().ToString('N') + '.exe')

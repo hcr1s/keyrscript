@@ -3,7 +3,7 @@ Set-StrictMode -Version Latest
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$publish = Join-Path $root 'publish'
+$publish = Join-Path $root 'local\build'
 $archivePath = Join-Path $publish 'senda-0.6.1-windows-x64.zip'
 $exe = Join-Path $publish 'senda.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Build Senda before packaging.' }

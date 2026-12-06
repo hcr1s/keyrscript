@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\publish\senda.exe'))
-if (-not (Test-Path -LiteralPath $exe)) { throw 'Run tests/smoke.ps1 first to publish the executable.' }
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\local\build\senda.exe'))
+if (-not (Test-Path -LiteralPath $exe)) { throw 'Run tests/smoke.ps1 first to build the executable.' }
 $script:passed = 0
 
 function Invoke-Script([string]$Name, [string]$Source, [switch]$Check) {

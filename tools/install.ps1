@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$source = if (Test-Path -LiteralPath (Join-Path $root 'senda.exe')) { Join-Path $root 'senda.exe' } else { Join-Path $root 'publish\senda.exe' }
+$source = if (Test-Path -LiteralPath (Join-Path $root 'senda.exe')) { Join-Path $root 'senda.exe' } else { Join-Path $root 'local\build\senda.exe' }
 if (-not (Test-Path -LiteralPath $source)) { throw 'Place senda.exe beside tools/ or build it first.' }
 $folder = Join-Path $env:LOCALAPPDATA 'Senda'
 [void][IO.Directory]::CreateDirectory($folder)
