@@ -607,4 +607,95 @@ foreach ($source in @('keystate("pressed", "F6")','keystate(pressed,"noKey")','m
 foreach ($source in @('clipwait(-1)', 'clipwait(3600001)', 'keywait("F6","up",-1)', 'mousewait("left","down",1.5)')) {
     Assert-Error "State timeout validation: $source" $source
 }
+$emoji = [char]::ConvertFromUtf32(0x1F600)
+$accent = [string][char]0xE9
+$accentUpper = [string][char]0xC9
+$combining = [string][char]0x301
+Assert-Output 'Unicode code point positions' (@'
+let text "A<emoji><accent>"
+strlen(size, text)
+print(size)
+substr(part, text, 2, 1)
+print(part)
+substr(part, text, -1)
+print(part)
+substr(part, text, -99, 1)
+print(part)
+substr(part, text, 99)
+print(f"[{part}]")
+strfind(position, text, "<emoji>")
+print(position)
+strfind(position, text, "<accent>", 2)
+print(position)
+strfind(position, text, "<emoji>", 3)
+print(position)
+strlen(size, "e<combining>")
+print(size)
+'@.Replace('<emoji>',$emoji).Replace('<accent>',$accent).Replace('<combining>',$combining)) "3`n$emoji`n$accent`nA`n[]`n2`n3`n0`n2"
+Assert-Output 'Empty text and boundary positions' @'
+strlen(n, "")
+print(n)
+substr(s, "", 1)
+print(f"[{s}]")
+substr(s, "abc", 1, 0)
+print(f"[{s}]")
+substr(s, "abc", 2, 2147483647)
+print(s)
+strfind(n, "abc", "a", 2147483647)
+print(n)
+strfind(n, "", "x")
+print(n)
+strlower(s, "")
+strupper(s, s)
+trim(s, s)
+print(f"[{s}]")
+'@ "0`n[]`n[]`nbc`n0`n0`n[]"
+Assert-Output 'Replacement is exact, nonoverlapping, and does not rescan' @'
+strreplace(result, "aaaa", "aa", "b")
+print(result)
+strreplace(result, "a", "a", "aa")
+print(result)
+strreplace(result, "aAa", "a", "")
+print(result)
+strreplace(result, "abc", "z", "x")
+print(result)
+strfind(found, "ABC", "a")
+print(found)
+strreplace(result, "", "x", "z")
+print(f"[{result}]")
+'@ "bb`naa`nA`nabc`n0`n[]"
+Assert-Output 'Unicode replacement and invariant case conversion' (@'
+strreplace(result, "<emoji><accent><emoji>", "<emoji>", "ok")
+print(result)
+strupper(result, "<accent>a")
+print(result)
+strlower(result, result)
+print(result)
+'@.Replace('<emoji>',$emoji).Replace('<accent>',$accent)) "ok${accent}ok`n${accentUpper}A`n${accent}a"
+Assert-Output 'Trim preserves internal whitespace' @'
+trim(result, " \t first  second\n \t")
+print(result)
+trim(result, " \t\n")
+print(f"[{result}]")
+'@ "first  second`n[]"
+Assert-Output 'Text arguments, local scope, destination reuse, and formatted text' @'
+let result "outer"
+let start 2
+call extract "test" start -> captured
+print(captured)
+print(result)
+strlen(result, f"{captured}!")
+print(result)
+function extract text start {
+  substr result text start
+  strupper(result, result)
+  return result
+}
+'@ "EST`nouter`n4"
+foreach ($source in @('strlen("n","abc")','strlen(true,"abc")','strlen(n)','strlen(n,"abc",1)','substr(s,"abc")','substr(s,"abc",1,2,3)','strfind(p,"abc")','strreplace(s,"abc","a")','trim(s,"x","y")','strupper(s)','strlower(s,"a",3)')) {
+    Assert-Error "Text syntax validation: $source" $source -Check
+}
+foreach ($source in @('substr(s,"abc",0)','substr(s,"abc",1,-1)','substr(s,"abc",1.5)','substr(s,"abc",2147483648)','substr(s,"abc",1,1.0)','strfind(p,"abc","a",0)','strfind(p,"abc","a",-1)','strfind(p,"abc","")','strreplace(s,"abc","","x")','strlen(n,missing)')) {
+    Assert-Error "Text runtime validation: $source" $source
+}
 Write-Output "Senda language checks passed ($script:passed cases)."

@@ -1,6 +1,7 @@
 #include "language.hpp"
 #include "desktop.hpp"
 #include "window.hpp"
+#include "text.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -175,7 +176,8 @@ std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
     if (start == std::string_view::npos || !identifierStart(line[start])) return std::nullopt;
     auto open = start + 1;
     while (open < line.size() && (identifierStart(line[open]) || digit(line[open]))) ++open;
-    if (open == line.size() || line[open] != '(' || !commands.contains(lower(std::string(line.substr(start, open - start)))))
+    auto name = lower(std::string(line.substr(start, open - start)));
+    if (open == line.size() || line[open] != '(' || (!commands.contains(name) && !findTextCommand(name)))
         return std::nullopt;
     std::string result(line.substr(0, open));
     result += ' ';
@@ -329,6 +331,18 @@ std::string arithmetic(const std::string& expression, int line, const std::funct
     return formatNumber(ArithmeticParser(expression, line, readVariable).parse(), line);
 }
 
+int integer(std::string text, int line, int minimum, int maximum) {
+    auto first = text.find_first_not_of(" \t\r\n\v\f");
+    auto last = text.find_last_not_of(" \t\r\n\v\f");
+    if (first != std::string::npos) text = text.substr(first, last - first + 1);
+    if (text.size() > 1 && text[0] == '+' && text[1] >= '0' && text[1] <= '9') text.erase(0, 1);
+    int value = 0;
+    auto result = std::from_chars(text.data(), text.data() + text.size(), value);
+    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || value < minimum || value > maximum)
+        throw Error(line, "Expected an integer from " + std::to_string(minimum) + " to " + std::to_string(maximum) + ".");
+    return value;
+}
+
 std::string formatNumber(double result, int line) {
     if (!std::isfinite(result)) throw Error(line, "Arithmetic result is outside the finite numeric range.");
     char buffer[128];
@@ -407,6 +421,11 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
             if (arguments.size() > 1) throw Error(line, "'click' expects zero or one mouse button.");
         } else if (command == "drag") {
             if (arguments.size() != 3 && arguments.size() != 4) throw Error(line, "Use 'drag x y milliseconds [button]'.");
+        } else if (const auto* text = findTextCommand(command)) {
+            if (arguments.size() < text->minimum || arguments.size() > text->maximum)
+                throw Error(line, "'" + command + "' expects " + std::to_string(text->minimum) +
+                    (text->minimum == text->maximum ? "" : " to " + std::to_string(text->maximum)) + " argument(s).");
+            if (tokens[1].quoted || !isVariableName(arguments[0])) throw Error(line, "Text destination must be a variable name.");
         } else if (command == "calc") {
             if (arguments.size() < 2) throw Error(line, "'calc' expects a name and expression.");
             for (size_t i = 2; i < tokens.size(); ++i)

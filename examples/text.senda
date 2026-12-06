@@ -1,0 +1,11 @@
+# Text processing with ordinary variables; this example sends no input.
+let name "  Ada Lovelace  "
+trim(name, name)
+strfind(space, name, " ")
+calc firstLength space-1
+substr(firstName, name, 1, firstLength)
+strupper(shout, firstName)
+strlen(size, name)
+strreplace(greeting, f"Hello {name}!", "Hello", "Welcome")
+print(greeting)
+print(f"First name: {firstName}; uppercase: {shout}; length: {size}")

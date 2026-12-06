@@ -2,6 +2,7 @@
 #include "desktop.hpp"
 #include "source.hpp"
 #include "window.hpp"
+#include "text.hpp"
 #include <shellapi.h>
 #include <objbase.h>
 #include <atomic>
@@ -148,18 +149,6 @@ void output(const std::string& text, bool error = false) {
         if (fwrite(text.data(), 1, text.size(), file) != text.size() || fputc('\n', file) == EOF || fflush(file) == EOF)
             throw std::runtime_error("Cannot write output.");
     }
-}
-
-int integer(std::string text, int line, int minimum, int maximum) {
-    auto first = text.find_first_not_of(" \t\r\n\v\f");
-    auto last = text.find_last_not_of(" \t\r\n\v\f");
-    if (first != std::string::npos) text = text.substr(first, last - first + 1);
-    if (text.size() > 1 && text[0] == '+' && text[1] >= '0' && text[1] <= '9') text.erase(0, 1);
-    int value = 0;
-    auto result = std::from_chars(text.data(), text.data() + text.size(), value);
-    if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || value < minimum || value > maximum)
-        throw Error(line, "Expected an integer from " + std::to_string(minimum) + " to " + std::to_string(maximum) + ".");
-    return value;
 }
 
 class Host {
@@ -321,16 +310,18 @@ class Host {
             checkpoint();
             try {
                 const auto& command = statement.command;
+                const bool textCommand = findTextCommand(command) != nullptr;
                 auto args = statement.arguments;
                 if (command == "function" || command == "hotkey") continue;
                 if (command != "calc" && statement.expression.empty()) {
                     size_t first = command == "mousepos" ? 2 :
                         command == "let" || command == "call" || command == "winfind" || command == "winactive" ||
-                        command == "keystate" || command == "mousestate" || command == "clipread" ? 1 : 0;
+                        command == "keystate" || command == "mousestate" || command == "clipread" || textCommand ? 1 : 0;
                     for (size_t i = first; i < args.size(); ++i)
                         args[i] = resolve(args[i], statement.argumentKinds[i], statement.line);
                 }
                 if (command == "let") assign(args[0], args[1]);
+                else if (textCommand) assign(args[0], evaluateText(command, args, statement.line));
                 else if (command == "calc") assign(args[0], arithmetic(args[1], statement.line, [&](const auto& name) { return read(name, statement.line); }));
                 else if (command == "print") output(args[0]);
                 else if (command == "exit") throw Flow::exit;

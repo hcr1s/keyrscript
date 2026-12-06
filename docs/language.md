@@ -1,4 +1,4 @@
-# Senda language reference (0.7.2)
+# Senda language reference (0.7.3)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -42,6 +42,37 @@ Arithmetic uses finite IEEE 754 double values, so decimal results may include ro
 
 Assignments outside functions, including inside hotkey and loop blocks, update globals. Each function call has its own local variables. Within a function, `let` and `calc` always write locally, even when a global has the same name. Reads first use that function's locals, then globals. A function cannot read its caller's locals or change globals directly. Blocks within a function share that call's local scope. A captured function result is assigned in the caller's scope: local when the caller is a function, global otherwise.
 
+## Text processing
+
+Text commands write their result to the first argument, an unquoted variable name. They use the same local/global scope as `let`; the destination may also be an input. Inputs are evaluated before assigning the result. Quoted text, bare variables, and formatted strings all work. Parentheses are optional. These are commands, so they cannot yet be nested inside expressions or other calls.
+
+| Command | Behavior |
+| --- | --- |
+| `strlen(size, text)` | Count Unicode code points. |
+| `substr(part, text, start [, count])` | Extract from a 1-based position. Negative positions count from the end (`-1` is the last code point); zero is an error. Omitted count means the rest of the text. |
+| `strfind(position, text, search [, start])` | Find the first exact, case-sensitive occurrence at or after the 1-based start (default 1). Return its position, or `0` if absent. |
+| `strreplace(result, text, search, replacement)` | Replace all exact, case-sensitive, nonoverlapping occurrences, scanning left to right. Replacement text is not searched again. An empty replacement removes matches. |
+| `trim(result, text)` | Remove leading/trailing ASCII spaces, tabs, carriage returns, line feeds, vertical tabs, and form feeds. Preserve interior whitespace and other Unicode spacing characters. |
+| `strlower(result, text)`, `strupper(result, text)` | Convert case with Windows invariant-locale mapping. |
+
+Positions and counts refer to Unicode code points, not UTF-8 bytes or UTF-16 code units. An emoji such as `😀` counts as one. Combining marks and joined emoji sequences can contain several code points; these commands do not count user-perceived grapheme clusters. Search and replacement do not normalize Unicode, so composed and decomposed spellings remain different.
+
+`substr` accepts start positions from -2,147,483,647 to 2,147,483,647, excluding zero. A negative start before the beginning clamps to the beginning; a positive start after the end returns empty text. Count must be an integer from 0 to 2,147,483,647 and is clipped to the remaining text. `strfind` starts must be positive integers in the same upper range; a start past the end returns `0`. Empty search text is an error for both search and replacement. Numeric arguments use the ordinary strict integer rules: `1.5`, `1.0`, and `1e1` are not integer spellings.
+
+Case conversion uses [LCMapStringEx](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-lcmapstringex) with an invariant locale rather than the user's locale. Unicode mappings come from Windows and can vary with its Unicode data version. Conversion can change the number of characters. This is not a case-insensitive search mode.
+
+Each text input and result is limited to 32 MiB of UTF-8 data. Invalid UTF-8, invalid numeric arguments, empty search values, or oversized results produce source-file/line diagnostics before updating the destination. Text operations run synchronously; stop requests are processed after the command returns. Splitting into collections, regular expressions, and numeric/date formatting are still missing.
+
+```text
+let name "  Ada Lovelace  "
+trim(name, name)
+substr(first, name, 1, 3)
+strupper(first, first)
+print(first) # ADA
+```
+
+See [text.senda](../examples/text.senda) for a complete example.
+
 ## Migrating scripts from 0.6.x
 
 Bare text that forms a name now means a variable: replace `let name Ada` with `let name "Ada"`, and `print ready` with `print("ready")`. Quote single key names, for example `key("Enter")`. Conditions now tokenize arithmetic operators even without spaces: `count-1` is subtraction, so quote text such as `"file-name"`. Quoted `"clipboard"` is now ordinary text; only the bare left comparison operand `clipboard` triggers the special clipboard query. Reserved variable names listed above must be renamed.
@@ -57,7 +88,7 @@ Unquoted non-name tokens such as `Ctrl+Alt+G` and `id:0` are still accepted as l
 ```text
 let count 3
 let name "Ada"
-if (count+1)*2 >= 8 and not (name == "f" or {name} == "guest") {
+if (count+1)*2 >= 8 and not (name == "f" or name == "guest") {
   print("Matched")
 }
 ```
@@ -320,4 +351,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.7.2 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.7.3 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

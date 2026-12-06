@@ -1,5 +1,6 @@
 #include "../src/desktop.hpp"
 #include "../src/language.hpp"
+#include "../src/text.hpp"
 #include <iostream>
 #include <cstring>
 #include <functional>
@@ -62,6 +63,21 @@ int main() {
         require(wheelInput(10000, false).mi.mouseData == 1200000 && static_cast<LONG>(wheelInput(-10000, true).mi.mouseData) == -1200000, "Wheel bounds failed.");
         fails([] { wheelInput(10001, false); });
         fails([] { wheelInput(-10001, true); });
+        require(evaluateText("strlen", {"result", std::string("a\0b", 3)}, 1) == "3", "Text length lost embedded NUL.");
+        require(evaluateText("substr", {"result", std::string("a\0b", 3), "2", "1"}, 1) == std::string(1, '\0'), "Substring lost embedded NUL.");
+        require(evaluateText("strupper", {"result", std::string("a\0b", 3)}, 1) == std::string("A\0B", 3), "Case conversion truncated NUL.");
+        require(evaluateText("strfind", {"result", std::string("a\0b", 3), std::string(1, '\0')}, 1) == "2", "Search truncated NUL.");
+        require(evaluateText("strreplace", {"result", std::string("a\0b", 3), std::string(1, '\0'), "-"}, 1) == "a-b", "Replacement truncated NUL.");
+        for (const auto& command : {"strlen", "trim", "strlower", "strupper"})
+            fails([&] { evaluateText(command, {"result", "\xc0\xaf"}, 1); }, "Invalid UTF-8");
+        fails([] { evaluateText("strfind", {"result", "text", "\xff"}, 1); }, "Invalid UTF-8");
+        fails([] { evaluateText("strreplace", {"result", "text", "t", "\xff"}, 1); }, "Invalid UTF-8");
+        fails([] { evaluateText("strlen", {"result", std::string(32 * 1024 * 1024 + 1, 'x')}, 1); }, "32 MiB");
+        require(evaluateText("strreplace", {"result", std::string(4096, 'x'), "x", std::string(8192, 'y')}, 1).size() == 32 * 1024 * 1024, "Text result at limit was rejected.");
+        fails([] { evaluateText("strreplace", {"result", std::string(4097, 'x'), "x", std::string(8192, 'y')}, 1); }, "32 MiB");
+        require(integer(" +12 ", 1, 0, 20) == 12, "Shared integer parser lost whitespace/sign handling.");
+        for (const auto& value : {"", " ", "1.0", "1e1", "12x", "2147483648", "+-1"})
+            fails([&] { integer(value, 1, 0, 20); }, "Expected an integer");
         int clipboardReads = 0;
         auto expand = [](const std::string& value, ArgumentKind kind) {
             if (kind == ArgumentKind::variable) throw std::runtime_error("Unexpected variable read.");
@@ -75,7 +91,7 @@ int main() {
         require(clipboardReads == 1, "Clipboard condition was evaluated more than once.");
         require(condition("\"clipboard\" == \"clipboard\"", 1, expand, clipboard), "Quoted clipboard text was not literal.");
         require(clipboardReads == 1, "Quoted clipboard value read the clipboard.");
-        std::cout << "Native boundary checks passed (Unicode, clipboard memory, keys, mouse input formats, numeric limits). No clipboard opened or input sent.\n";
+        std::cout << "Native boundary checks passed (Unicode, text operations/limits, clipboard memory, keys, mouse input formats, numeric limits). No clipboard opened or input sent.\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

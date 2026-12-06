@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.3 - 2026-12-06
+
+- Add `strlen`, `substr`, `strfind`, `strreplace`, `trim`, `strlower`, and `strupper`, with bare-variable inputs and scoped destinations.
+- Count substring/search positions in Unicode code points, including supplementary-plane characters. Bound text inputs/results to 32 MiB and validate arguments before assignment.
+- Document exact search/replacement, invariant Windows case mapping, indexing, and remaining string-library gaps. Add a runnable text example and Unicode, boundary, scope, invalid-input, and size-limit tests.
+
 ## [v0.7.2] - 2026-12-06
 
 - Added `keystate`/`mousestate` current-down-state queries and cancellable `keywait`/`mousewait` with explicit states and timeouts.
