@@ -168,7 +168,8 @@ std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
     static const std::unordered_set<std::string> commands = {
         "hotkey", "send", "key", "keydown", "keyup", "sleep", "print", "click", "move", "clipboard", "run", "exit", "include",
         "winfind", "winactive", "winactivate", "winwait", "winwaitactive", "winwaitclose",
-        "mousedown", "mouseup", "scroll", "scrollx", "moverel", "mousepos", "drag"
+        "mousedown", "mouseup", "scroll", "scrollx", "moverel", "mousepos", "drag",
+        "keystate", "mousestate", "keywait", "mousewait", "clipread", "clipwait"
     };
     auto start = line.find_first_not_of(" \t\r");
     if (start == std::string_view::npos || !identifierStart(line[start])) return std::nullopt;
@@ -346,7 +347,8 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         {"repeat", 1}, {"if", 3}, {"while", 3}, {"else", 0}, {"hotkey", 1}, {"exit", 0}, {"return", 0},
         {"break", 0}, {"continue", 0}, {"key", 1}, {"keydown", 1}, {"keyup", 1}, {"include", 1},
         {"winfind", 2}, {"winactive", 2}, {"winactivate", 2}, {"winwait", 2}, {"winwaitactive", 2}, {"winwaitclose", 2},
-        {"mousedown", 1}, {"mouseup", 1}, {"scroll", 1}, {"scrollx", 1}, {"moverel", 2}, {"mousepos", 2}
+        {"mousedown", 1}, {"mouseup", 1}, {"scroll", 1}, {"scrollx", 1}, {"moverel", 2}, {"mousepos", 2},
+        {"keystate", 2}, {"mousestate", 2}, {"keywait", 3}, {"mousewait", 3}, {"clipread", 1}, {"clipwait", 1}
     };
     std::vector<Statement> root;
     std::vector<Statement> frames;
@@ -456,6 +458,18 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         if ((command == "mousedown" || command == "mouseup" || (command == "click" && !arguments.empty())) && literal(0))
             parseMouseButton(arguments[0], line);
         if (command == "drag" && arguments.size() == 4 && literal(3)) parseMouseButton(arguments[3], line);
+        if (command == "keystate" && literal(1)) parseKey(arguments[1], line);
+        if (command == "mousestate" && literal(1)) parseMouseButton(arguments[1], line);
+        if (command == "keywait" || command == "mousewait") {
+            if (literal(0)) {
+                if (command == "keywait") parseKey(arguments[0], line);
+                else parseMouseButton(arguments[0], line);
+            }
+            if (literal(1)) parseDownState(arguments[1], line);
+        }
+        if (command == "keystate" || command == "mousestate" || command == "clipread") {
+            if (tokens[1].quoted || !isVariableName(arguments[0])) throw Error(line, "Query destination must be a variable name.");
+        }
         if (command == "mousepos") {
             if (tokens[1].quoted || tokens[2].quoted || !isVariableName(arguments[0]) || !isVariableName(arguments[1]) || lower(arguments[0]) == lower(arguments[1]))
                 throw Error(line, "Mouse position requires two distinct variable names.");

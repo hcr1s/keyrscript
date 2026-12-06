@@ -222,6 +222,17 @@ class Host {
         } while (true);
     }
 
+    void waitFor(const std::function<bool()>& ready, int timeout, int line, const char* message) {
+        const auto deadline = GetTickCount64() + static_cast<unsigned>(timeout);
+        for (;;) {
+            pump();
+            if (ready()) return;
+            auto now = GetTickCount64();
+            if (now >= deadline) throw Error(line, message);
+            wait(static_cast<int>(std::min<ULONGLONG>(10, deadline - now)));
+        }
+    }
+
     void windowWait(const std::string& command, const WindowTarget& selector, int timeout, int line) {
         const auto deadline = GetTickCount64() + static_cast<unsigned>(timeout);
         HWND target = nullptr;
@@ -314,7 +325,8 @@ class Host {
                 if (command == "function" || command == "hotkey") continue;
                 if (command != "calc" && statement.expression.empty()) {
                     size_t first = command == "mousepos" ? 2 :
-                        command == "let" || command == "call" || command == "winfind" || command == "winactive" ? 1 : 0;
+                        command == "let" || command == "call" || command == "winfind" || command == "winactive" ||
+                        command == "keystate" || command == "mousestate" || command == "clipread" ? 1 : 0;
                     for (size_t i = first; i < args.size(); ++i)
                         args[i] = resolve(args[i], statement.argumentKinds[i], statement.line);
                 }
@@ -364,6 +376,19 @@ class Host {
                 }
                 else if (command == "move") moveCursor(integer(args[0], statement.line, -32768, 32767), integer(args[1], statement.line, -32768, 32767));
                 else if (command == "clipboard") setClipboardText(window, args[0]);
+                else if (command == "clipread") assign(args[0], getClipboardText(window));
+                else if (command == "clipwait") {
+                    auto timeout = integer(args[0], statement.line, 0, 3600000);
+                    waitFor([] { return IsClipboardFormatAvailable(CF_UNICODETEXT) != 0; }, timeout, statement.line, "Clipboard text wait timed out.");
+                } else if (command == "keystate" || command == "mousestate") {
+                    auto key = command == "keystate" ? parseKey(args[1], statement.line) : static_cast<uint16_t>(parseMouseButton(args[1], statement.line));
+                    assign(args[0], (GetAsyncKeyState(key) & 0x8000) != 0 ? "true" : "false");
+                } else if (command == "keywait" || command == "mousewait") {
+                    auto key = command == "keywait" ? parseKey(args[0], statement.line) : static_cast<uint16_t>(parseMouseButton(args[0], statement.line));
+                    auto down = parseDownState(args[1], statement.line);
+                    auto timeout = integer(args[2], statement.line, 0, 3600000);
+                    waitFor([&] { return ((GetAsyncKeyState(key) & 0x8000) != 0) == down; }, timeout, statement.line, "Input state wait timed out.");
+                }
                 else if (command == "winfind" || command == "winactive") {
                     auto selector = parseWindowTarget(args[1], statement.line);
                     assign(args[0], command == "winfind"

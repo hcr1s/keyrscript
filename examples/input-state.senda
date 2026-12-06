@@ -1,0 +1,4 @@
+# Query one key and one mouse button; no input is sent.
+keystate(pressed, "F6")
+mousestate(leftDown, "left")
+print(f"F6 down: {pressed}; left mouse down: {leftDown}")

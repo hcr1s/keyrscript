@@ -591,4 +591,20 @@ foreach ($command in @('click', 'mousedown', 'mouseup')) {
     Assert-Error "Dynamic invalid mouse button: $command" ("let button `"invalid`"`n$command(button)")
 }
 Assert-Error 'Dynamic drag button validated before moving' "let button `"invalid`"`ndrag(1, 2, 10, button)"
+$checked = Invoke-Script 'State and clipboard command syntax' @'
+keystate(pressed, "F6")
+mousestate(pressed, "XButton1")
+keywait(key, state, timeout)
+mousewait(button, state, timeout)
+clipread(text)
+clipwait(timeout)
+'@ -Check
+if ($checked.Code -ne 0 -or $checked.Out -ne 'Syntax OK') { throw 'State command syntax failed.' }
+$script:passed++
+foreach ($source in @('keystate("pressed", "F6")','keystate(pressed,"noKey")','mousestate(pressed,"noButton")','keywait("F6","invalid",0)','mousewait("left","invalid",0)','clipread("text")','clipread(false)','clipwait()','keywait("F6","up")','mousewait("wheel","up",0)')) {
+    Assert-Error "State command validation: $source" $source -Check
+}
+foreach ($source in @('clipwait(-1)', 'clipwait(3600001)', 'keywait("F6","up",-1)', 'mousewait("left","down",1.5)')) {
+    Assert-Error "State timeout validation: $source" $source
+}
 Write-Output "Senda language checks passed ($script:passed cases)."

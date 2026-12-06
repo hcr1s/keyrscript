@@ -1,0 +1,4 @@
+# Reads and prints existing clipboard text without modifying the clipboard.
+clipwait(5000)
+clipread(text)
+print(text)

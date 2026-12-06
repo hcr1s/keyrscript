@@ -1,4 +1,4 @@
-# Senda language reference (0.7.1)
+# Senda language reference (0.7.2)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -184,10 +184,44 @@ See [include-demo.senda](../examples/include-demo.senda) and [greetings.senda](.
 | `mousepos x y` | Store the current screen coordinates in two distinct variables. |
 | `drag 400 300 500` | Drag from the current cursor position to `(400, 300)` over approximately 500 ms, using the left button. An optional fourth argument chooses a button. |
 | `clipboard "text"` | Set Unicode clipboard text; `clipboard ""` clears it. Embedded NUL is rejected. UTF-16 data including its terminator is limited to 32 MiB for reads and writes. |
+| `clipread text` | Read Unicode clipboard text into a variable, or an empty string if Unicode text is unavailable. |
+| `clipwait 5000` | Wait up to 5,000 ms for Unicode text format to be available on the clipboard. |
+| `keystate pressed "F6"`, `mousestate pressed "left"` | Store `true` or `false` for the current down state reported by Windows. |
+| `keywait "F6" "up" 5000`, `mousewait "left" "down" 5000` | Wait for a key or button to reach the specified state, with a timeout. |
 | `run "notepad.exe"` | Ask the Windows shell to open a program or document. This command accepts one path or target, not a separate command-line argument list. |
 | `exit` | Stop the whole script, including from a function, and release its held keys and mouse buttons. |
 
 Key names use Windows virtual-key names compatible with the earlier runtime, such as `Enter`, `Tab`, `F6`, `A`, `D1`, `ControlKey`, and `ShiftKey`. Chords accept named modifiers or compact symbols: `^` is Ctrl, `!` is Alt, `+` is Shift, and `#` is Win. Thus `^!q` means `Ctrl+Alt+Q`. A quoted chord may also have paired backticks, as in ``hotkey("`^!q`")``; the backticks are stripped from the chord. Modifier prefixes differ from standalone key names: use `key("^a")` for a chord and `keydown "ControlKey"` to hold Control. Mouse button names are not accepted as keyboard keys. `key`, `keydown`, and `keyup` accept variables and formatted strings; literal values are validated before execution and dynamic values are validated before any input is sent. Top-level `hotkey` declarations still require static literal chords; variables and formatted strings are not accepted.
+
+## Input-state queries and waits
+
+`keystate(destination, key)` and `mousestate(destination, button)` store the string `true` when Windows reports that key/button is currently down, otherwise `false`. Destinations are unquoted variable names and follow the current function/global scope rules. Key names use the existing single-key vocabulary; chords are not accepted. Mouse names and aliases are the same as mouse action commands. Key/button values may be quoted literals, variables, or formatted strings.
+
+These commands use the high bit of [GetAsyncKeyState](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getasynckeystate), not its unreliable recently-pressed flag. They do not distinguish injected from physical keyboard events or expose toggle state. Mouse queries refer to the physical left/right buttons even when Windows swaps their logical mapping. Windows can return zero when desktop or privilege restrictions prevent access; Senda cannot distinguish that result from an up state. Controller input and a separate hook-based physical/logical state API remain missing.
+
+`keywait(key, state, timeout)` and `mousewait(button, state, timeout)` accept `"up"` or `"down"` (case insensitive). Timeout is required, in integer milliseconds from 0 to 3,600,000. Zero checks once; an already-satisfied state returns immediately. Other waits poll approximately every 10 ms while processing stop/tray messages. A timeout stops the script with source-file/line diagnostics. These are state waits, not edge/event subscriptions: a very short press between polls may be missed. Arguments are evaluated once, and no input is injected.
+
+```text
+keystate(pressed, "F6")
+if pressed {
+  keywait("F6", "up", 5000)
+  print("Released")
+}
+```
+
+## Reading and waiting for clipboard text
+
+`clipread(destination)` reads the current Unicode text into a variable in the current scope, using the existing UTF-8/UTF-16 conversion and 32 MiB read limit. No Unicode text format means an empty string. A busy clipboard, malformed text, or an access failure produces a source diagnostic and leaves the destination unchanged. The existing clipboard-open helper retries up to ten times with 50 ms intervals; a read is synchronous, so cancellation is observed after it returns. Reading does not clear or write the clipboard.
+
+`clipwait(timeout)` polls Unicode text format availability without opening the clipboard or retrieving its contents. Timeout uses the same range and cancellation rules as input waits. It returns immediately if the format is already available, including an advertised empty text value. It does not wait for a change or guarantee that the contents will still exist when a later read occurs. Existing clipboard content may satisfy the wait; use an explicit clear only if replacing that content is intended.
+
+```text
+clipwait(5000)
+clipread(text)
+print(text)
+```
+
+Preserving/restoring all clipboard formats and clipboard-change callbacks are still missing. A string saved with `clipread` preserves text only; writing it later does not restore images or other formats.
 
 ## Mouse controls
 
@@ -286,4 +320,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.7.1 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.7.2 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

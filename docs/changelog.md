@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.7.2] - 2026-12-06
+
+- Added `keystate`/`mousestate` current-down-state queries and cancellable `keywait`/`mousewait` with explicit states and timeouts.
+- Added `clipread` into local/global variables and cancellable `clipwait` for Unicode clipboard format availability, without modifying clipboard contents.
+- Added literal/dynamic argument validation, documentation of Windows state/clipboard limitations, examples, and simulated Windows-boundary tests for transitions, timeouts, cancellation, Unicode reads, and clipboard contention.
+
 ## [v0.7.1] - 2026-12-06
 
 - Added right/middle/extra-button clicks while preserving `click()` as left click; added `mousedown`/`mouseup`, `scroll`/`scrollx`, `moverel`, `mousepos`, and timed `drag`.

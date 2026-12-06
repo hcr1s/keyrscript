@@ -405,6 +405,13 @@ MouseButton parseMouseButton(const std::string& value, int line) {
     throw Error(line, "Expected mouse button left, right, middle, x1, or x2.");
 }
 
+bool parseDownState(const std::string& value, int line) {
+    auto state = lower(std::string(trim(value)));
+    if (state == "down") return true;
+    if (state == "up") return false;
+    throw Error(line, "Expected input state 'down' or 'up'.");
+}
+
 INPUT mouseButtonInput(MouseButton button, bool down) {
     switch (button) {
         case MouseButton::left: return mouseEvent(down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP);
