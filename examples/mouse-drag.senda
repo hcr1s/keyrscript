@@ -1,0 +1,12 @@
+# Ctrl+Alt+D drags left-button from the cursor 80 units right and 40 down.
+# Try this only over a disposable test window. Ctrl+Alt+Q stops the script.
+hotkey("^!d") {
+  mousepos(x, y)
+  calc targetX x + 80
+  calc targetY y + 40
+  drag(targetX, targetY, 400)
+}
+
+hotkey("^!q") {
+  exit()
+}

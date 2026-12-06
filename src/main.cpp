@@ -170,6 +170,7 @@ class Host {
     std::map<std::string, std::string> globals;
     std::vector<std::map<std::string, std::string>> locals;
     std::set<uint16_t> held;
+    std::set<MouseButton> heldMouse;
     NOTIFYICONDATAW tray{};
     bool busy = true;
     unsigned steps = 0;
@@ -248,6 +249,26 @@ class Host {
         }
     }
 
+    void dragTo(int x, int y, int milliseconds, MouseButton button, int line) {
+        pump();
+        if (heldMouse.contains(button)) throw Error(line, "Cannot drag with a mouse button already held by this script.");
+        const auto start = cursorPosition();
+        heldMouse.insert(button);
+        sendMouseButton(button, true);
+        const auto began = GetTickCount64();
+        while (milliseconds > 0) {
+            auto elapsed = std::min<ULONGLONG>(GetTickCount64() - began, static_cast<unsigned>(milliseconds));
+            if (elapsed == static_cast<unsigned>(milliseconds)) break;
+            int nextX = static_cast<int>(start.x + (static_cast<int64_t>(x) - start.x) * static_cast<int64_t>(elapsed) / milliseconds);
+            int nextY = static_cast<int>(start.y + (static_cast<int64_t>(y) - start.y) * static_cast<int64_t>(elapsed) / milliseconds);
+            moveCursor(nextX, nextY);
+            wait(static_cast<int>(std::min<ULONGLONG>(10, milliseconds - elapsed)));
+        }
+        moveCursor(x, y);
+        sendMouseButton(button, false);
+        heldMouse.erase(button);
+    }
+
     std::string read(const std::string& name, int line) const {
         auto key = lower(name);
         if (!locals.empty()) {
@@ -292,7 +313,8 @@ class Host {
                 auto args = statement.arguments;
                 if (command == "function" || command == "hotkey") continue;
                 if (command != "calc" && statement.expression.empty()) {
-                    size_t first = command == "let" || command == "call" || command == "winfind" || command == "winactive" ? 1 : 0;
+                    size_t first = command == "mousepos" ? 2 :
+                        command == "let" || command == "call" || command == "winfind" || command == "winactive" ? 1 : 0;
                     for (size_t i = first; i < args.size(); ++i)
                         args[i] = resolve(args[i], statement.argumentKinds[i], statement.line);
                 }
@@ -313,7 +335,33 @@ class Host {
                     sendKey(key, false);
                     held.erase(key);
                 } else if (command == "sleep") wait(integer(args[0], statement.line, 0, 3600000));
-                else if (command == "click") click();
+                else if (command == "click") {
+                    auto button = args.empty() ? MouseButton::left : parseMouseButton(args[0], statement.line);
+                    if (heldMouse.contains(button)) throw Error(statement.line, "Cannot click a mouse button already held by this script.");
+                    click(button);
+                } else if (command == "mousedown" || command == "mouseup") {
+                    auto button = parseMouseButton(args[0], statement.line);
+                    if (command == "mousedown") {
+                        if (heldMouse.insert(button).second) sendMouseButton(button, true);
+                    } else {
+                        sendMouseButton(button, false);
+                        heldMouse.erase(button);
+                    }
+                } else if (command == "scroll" || command == "scrollx") {
+                    scroll(integer(args[0], statement.line, -10000, 10000), command == "scrollx");
+                } else if (command == "moverel") {
+                    moveCursorBy(integer(args[0], statement.line, -32768, 32767), integer(args[1], statement.line, -32768, 32767));
+                } else if (command == "mousepos") {
+                    auto point = cursorPosition();
+                    assign(args[0], std::to_string(point.x));
+                    assign(args[1], std::to_string(point.y));
+                } else if (command == "drag") {
+                    auto x = integer(args[0], statement.line, -32768, 32767);
+                    auto y = integer(args[1], statement.line, -32768, 32767);
+                    auto duration = integer(args[2], statement.line, 0, 60000);
+                    auto button = args.size() == 4 ? parseMouseButton(args[3], statement.line) : MouseButton::left;
+                    dragTo(x, y, duration, button, statement.line);
+                }
                 else if (command == "move") moveCursor(integer(args[0], statement.line, -32768, 32767), integer(args[1], statement.line, -32768, 32767));
                 else if (command == "clipboard") setClipboardText(window, args[0]);
                 else if (command == "winfind" || command == "winactive") {
@@ -398,6 +446,7 @@ public:
         launcher = {};
         for (const auto& [id, statement] : hotkeys) UnregisterHotKey(window, id);
         for (auto key : held) try { sendKey(key, false); } catch (...) {}
+        for (auto button : heldMouse) try { sendMouseButton(button, false); } catch (...) {}
         DestroyWindow(window);
     }
     int run() {

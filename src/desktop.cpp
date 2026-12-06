@@ -395,13 +395,69 @@ void sendText(const std::string& value) {
     }
 }
 
-void click() {
-    std::vector<INPUT> events{mouseEvent(MOUSEEVENTF_LEFTDOWN), mouseEvent(MOUSEEVENTF_LEFTUP)};
+MouseButton parseMouseButton(const std::string& value, int line) {
+    auto name = lower(std::string(trim(value)));
+    if (name == "left" || name == "lbutton") return MouseButton::left;
+    if (name == "right" || name == "rbutton") return MouseButton::right;
+    if (name == "middle" || name == "mbutton") return MouseButton::middle;
+    if (name == "x1" || name == "xbutton1") return MouseButton::x1;
+    if (name == "x2" || name == "xbutton2") return MouseButton::x2;
+    throw Error(line, "Expected mouse button left, right, middle, x1, or x2.");
+}
+
+INPUT mouseButtonInput(MouseButton button, bool down) {
+    switch (button) {
+        case MouseButton::left: return mouseEvent(down ? MOUSEEVENTF_LEFTDOWN : MOUSEEVENTF_LEFTUP);
+        case MouseButton::right: return mouseEvent(down ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_RIGHTUP);
+        case MouseButton::middle: return mouseEvent(down ? MOUSEEVENTF_MIDDLEDOWN : MOUSEEVENTF_MIDDLEUP);
+        case MouseButton::x1:
+        case MouseButton::x2: {
+            auto input = mouseEvent(down ? MOUSEEVENTF_XDOWN : MOUSEEVENTF_XUP);
+            input.mi.mouseData = button == MouseButton::x1 ? XBUTTON1 : XBUTTON2;
+            return input;
+        }
+    }
+    throw std::runtime_error("Invalid mouse button.");
+}
+
+INPUT wheelInput(int ticks, bool horizontal) {
+    if (ticks < -10000 || ticks > 10000) throw std::runtime_error("Scroll ticks must be from -10000 to 10000.");
+    auto input = mouseEvent(horizontal ? MOUSEEVENTF_HWHEEL : MOUSEEVENTF_WHEEL);
+    input.mi.mouseData = static_cast<DWORD>(ticks * WHEEL_DELTA);
+    return input;
+}
+
+void sendMouseButton(MouseButton button, bool down) {
+    std::vector<INPUT> events{mouseButtonInput(button, down)};
+    send(events);
+}
+
+void click(MouseButton button) {
+    std::vector<INPUT> events{mouseButtonInput(button, true), mouseButtonInput(button, false)};
     try { send(events); }
-    catch (...) { release(mouseEvent(MOUSEEVENTF_LEFTUP)); throw; }
+    catch (...) { release(mouseButtonInput(button, false)); throw; }
+}
+
+void scroll(int ticks, bool horizontal) {
+    std::vector<INPUT> events{wheelInput(ticks, horizontal)};
+    if (ticks != 0) send(events);
+}
+
+POINT cursorPosition() {
+    POINT point{};
+    if (!GetCursorPos(&point)) throw windowsError("Could not read the cursor position");
+    return point;
 }
 
 void moveCursor(int x, int y) { if (!SetCursorPos(x, y)) throw windowsError("Could not move the cursor"); }
+
+void moveCursorBy(int dx, int dy) {
+    auto point = cursorPosition();
+    int64_t x = static_cast<int64_t>(point.x) + dx, y = static_cast<int64_t>(point.y) + dy;
+    if (x < INT_MIN || x > INT_MAX || y < INT_MIN || y > INT_MAX)
+        throw std::runtime_error("Relative cursor position is outside the coordinate range.");
+    moveCursor(static_cast<int>(x), static_cast<int>(y));
+}
 
 HGLOBAL allocateClipboardText(const std::wstring& value) {
     if (value.find(L'\0') != std::wstring::npos) throw std::runtime_error("Clipboard text cannot contain a NUL character.");

@@ -1,4 +1,4 @@
-# Senda language reference (0.7.0)
+# Senda language reference (0.7.1)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -177,12 +177,45 @@ See [include-demo.senda](../examples/include-demo.senda) and [greetings.senda](.
 | `keyup "ShiftKey"` | Send a key release and remove that key from the script's held-key set. |
 | `sleep 500` | Wait an integer number of milliseconds from 0 to 3,600,000. The wait can be cancelled. |
 | `move 100 200` | Move the cursor to screen coordinates. Each coordinate must be an integer from -32,768 to 32,767. |
-| `click` | Left click at the cursor. |
+| `click` or `click()` | Left click at the cursor; `click("right")` chooses another button. |
+| `mousedown "left"`, `mouseup "left"` | Hold/release a mouse button; held buttons are tracked for shutdown cleanup. |
+| `scroll -3`, `scrollx 2` | Scroll vertically or horizontally by signed wheel ticks. |
+| `moverel 10 -5` | Move relative to the cursor's current screen position. |
+| `mousepos x y` | Store the current screen coordinates in two distinct variables. |
+| `drag 400 300 500` | Drag from the current cursor position to `(400, 300)` over approximately 500 ms, using the left button. An optional fourth argument chooses a button. |
 | `clipboard "text"` | Set Unicode clipboard text; `clipboard ""` clears it. Embedded NUL is rejected. UTF-16 data including its terminator is limited to 32 MiB for reads and writes. |
 | `run "notepad.exe"` | Ask the Windows shell to open a program or document. This command accepts one path or target, not a separate command-line argument list. |
-| `exit` | Stop the whole script, including from a function, and release its held keys. |
+| `exit` | Stop the whole script, including from a function, and release its held keys and mouse buttons. |
 
 Key names use Windows virtual-key names compatible with the earlier runtime, such as `Enter`, `Tab`, `F6`, `A`, `D1`, `ControlKey`, and `ShiftKey`. Chords accept named modifiers or compact symbols: `^` is Ctrl, `!` is Alt, `+` is Shift, and `#` is Win. Thus `^!q` means `Ctrl+Alt+Q`. A quoted chord may also have paired backticks, as in ``hotkey("`^!q`")``; the backticks are stripped from the chord. Modifier prefixes differ from standalone key names: use `key("^a")` for a chord and `keydown "ControlKey"` to hold Control. Mouse button names are not accepted as keyboard keys. `key`, `keydown`, and `keyup` accept variables and formatted strings; literal values are validated before execution and dynamic values are validated before any input is sent. Top-level `hotkey` declarations still require static literal chords; variables and formatted strings are not accepted.
+
+## Mouse controls
+
+All mouse commands accept the same whitespace or parenthesized forms and bare variables/formatted arguments as other runtime commands. Button names are case insensitive: `"left"`, `"right"`, `"middle"`, `"x1"`, and `"x2"`. AHK-style aliases `"LButton"`, `"RButton"`, `"MButton"`, `"XButton1"`, and `"XButton2"` work too. These are button values, not mouse-hotkey declarations. Literal button names are checked before execution; dynamic names are checked before input is sent.
+
+`click()` presses and releases left; `click(button)` chooses a button. Repeat clicks with `repeat`. `mousedown(button)` holds a button, and repeating it for a button already held by this script sends no further press. `mouseup(button)` sends a release and removes the button from the held set; it can send a release even if this script did not hold it. `click` and `drag` reject a button already held by this script, rather than releasing it unexpectedly. Use `mousedown`, movement, and `mouseup` for a manually controlled drag.
+
+`mousepos(x, y)` stores two decimal coordinate strings using the current function/global scope rules. Both destinations must be distinct unquoted variable names. They are assigned from a single cursor query; their existing contents are not evaluated. This command sends no input.
+
+`move(x, y)` moves immediately to screen coordinates; `moverel(dx, dy)` queries the cursor and adds offsets before moving. Both accept integers from -32,768 to 32,767 per argument. Relative results must fit a signed 32-bit coordinate. These commands use the same Windows screen coordinate system as `mousepos`; window/client-relative coordinate modes are not implemented. Windows may [clamp the position](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setcursorpos) to the current cursor bounds, so reaching a requested coordinate is not guaranteed. Relative movement uses cursor positioning, not accelerated mouse-motion events.
+
+`scroll(ticks)` uses positive ticks for up/away and negative ticks for down/toward. `scrollx(ticks)` uses positive ticks for right and negative ticks for left. Both accept integers from -10,000 to 10,000; zero sends no input. One tick is Windows' [120-unit wheel delta](https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-mouseinput), not a fixed number of lines or pixels. The target application controls how far it scrolls.
+
+`drag(x, y, milliseconds)` uses left by default; `drag(x, y, milliseconds, "right")` selects another button. Coordinates use the same limits as `move`; duration must be an integer from 0 to 60,000. All arguments are validated before pressing. The command starts at the current cursor, presses once, moves along a straight line with updates approximately every 10 ms, and releases at the end. Zero duration moves immediately while held. Timing is cooperative and approximate. Cancellation remains responsive through the existing stop hotkey/tray mechanism; ordinary hotkeys follow the busy-script rules. Cursor bounds, application behavior, and user movement can affect the actual path.
+
+Script-held mouse buttons are released on normal completion, `exit`, runtime error, and cooperative cancellation. Cleanup is best effort if Windows refuses input; forced process termination cannot guarantee release. Senda tracks its own presses, not the physical state of buttons held by the user. Mouse input follows normal Windows routing; these commands do not lock focus or target a background window, and input restrictions such as target elevation still apply.
+
+```text
+let button "right"
+click(button)
+scroll(-3)
+mousepos(startX, startY)
+calc targetX startX + 80
+calc targetY startY + 40
+drag(targetX, targetY, 400)
+```
+
+[mouse-position.senda](../examples/mouse-position.senda) only reports coordinates. [mouse-drag.senda](../examples/mouse-drag.senda) installs a hotkey that performs a short drag.
 
 ## Window targeting and waits
 
@@ -241,7 +274,7 @@ Ordinary hotkeys are dropped while another block is executing; they are not queu
 
 A hotkey whose body contains **only `exit`** is an interrupt shortcut. It can stop a busy loop, a `sleep`, or another running hotkey without waiting for key release. Putting other statements beside `exit`, or calling a function containing `exit`, makes the hotkey ordinary again. Comments and blank lines do not count as statements.
 
-Ctrl+C in the script's attached console cancels execution and returns exit code 130. Successful completion or `exit` returns 0; script errors return 1. Script shutdown attempts to release all keys held through `keydown` and unregister its hotkeys. Forced process termination cannot guarantee cleanup. Cancellation is cooperative: it is observed between statements and loop iterations and during `sleep`; a synchronous Windows operation must return before execution can stop.
+Ctrl+C in the script's attached console cancels execution and returns exit code 130. Successful completion or `exit` returns 0; script errors return 1. Script shutdown attempts to release all keys held through `keydown`, release script-held mouse buttons, and unregister its hotkeys. Forced process termination cannot guarantee cleanup. Cancellation is cooperative: it is observed between statements and loop iterations and during `sleep`; a synchronous Windows operation must return before execution can stop.
 
 ## Validation and limits
 
@@ -253,4 +286,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.7.0 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.7.1 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

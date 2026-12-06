@@ -167,7 +167,8 @@ std::vector<Token> tokenize(std::string_view line, int lineNumber) {
 std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
     static const std::unordered_set<std::string> commands = {
         "hotkey", "send", "key", "keydown", "keyup", "sleep", "print", "click", "move", "clipboard", "run", "exit", "include",
-        "winfind", "winactive", "winactivate", "winwait", "winwaitactive", "winwaitclose"
+        "winfind", "winactive", "winactivate", "winwait", "winwaitactive", "winwaitclose",
+        "mousedown", "mouseup", "scroll", "scrollx", "moverel", "mousepos", "drag"
     };
     auto start = line.find_first_not_of(" \t\r");
     if (start == std::string_view::npos || !identifierStart(line[start])) return std::nullopt;
@@ -344,7 +345,8 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         {"let", 2}, {"send", 1}, {"sleep", 1}, {"print", 1}, {"click", 0}, {"move", 2}, {"clipboard", 1}, {"run", 1},
         {"repeat", 1}, {"if", 3}, {"while", 3}, {"else", 0}, {"hotkey", 1}, {"exit", 0}, {"return", 0},
         {"break", 0}, {"continue", 0}, {"key", 1}, {"keydown", 1}, {"keyup", 1}, {"include", 1},
-        {"winfind", 2}, {"winactive", 2}, {"winactivate", 2}, {"winwait", 2}, {"winwaitactive", 2}, {"winwaitclose", 2}
+        {"winfind", 2}, {"winactive", 2}, {"winactivate", 2}, {"winwait", 2}, {"winwaitactive", 2}, {"winwaitclose", 2},
+        {"mousedown", 1}, {"mouseup", 1}, {"scroll", 1}, {"scrollx", 1}, {"moverel", 2}, {"mousepos", 2}
     };
     std::vector<Statement> root;
     std::vector<Statement> frames;
@@ -399,6 +401,10 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
             if (arguments.empty()) throw Error(line, "'" + command + "' expects a function name.");
         } else if (command == "return") {
             if (arguments.size() > 1) throw Error(line, "'return' expects zero or one value.");
+        } else if (command == "click") {
+            if (arguments.size() > 1) throw Error(line, "'click' expects zero or one mouse button.");
+        } else if (command == "drag") {
+            if (arguments.size() != 3 && arguments.size() != 4) throw Error(line, "Use 'drag x y milliseconds [button]'.");
         } else if (command == "calc") {
             if (arguments.size() < 2) throw Error(line, "'calc' expects a name and expression.");
             for (size_t i = 2; i < tokens.size(); ++i)
@@ -447,6 +453,13 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         }
         if (command == "key" && literal(0)) parseChord(arguments[0], line);
         if ((command == "keydown" || command == "keyup") && literal(0)) parseKey(arguments[0], line);
+        if ((command == "mousedown" || command == "mouseup" || (command == "click" && !arguments.empty())) && literal(0))
+            parseMouseButton(arguments[0], line);
+        if (command == "drag" && arguments.size() == 4 && literal(3)) parseMouseButton(arguments[3], line);
+        if (command == "mousepos") {
+            if (tokens[1].quoted || tokens[2].quoted || !isVariableName(arguments[0]) || !isVariableName(arguments[1]) || lower(arguments[0]) == lower(arguments[1]))
+                throw Error(line, "Mouse position requires two distinct variable names.");
+        }
         if (command == "winfind" || command == "winactive") {
             if (tokens[1].quoted || !isVariableName(arguments[0])) throw Error(line, "Window query destination must be a variable name.");
             if (literal(1)) parseWindowTarget(arguments[1], line);

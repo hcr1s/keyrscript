@@ -1,0 +1,3 @@
+# Read the cursor without moving it or sending input.
+mousepos(x, y)
+print(f"Cursor: {x}, {y}")

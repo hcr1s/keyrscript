@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.7.1] - 2026-12-06
+
+- Added right/middle/extra-button clicks while preserving `click()` as left click; added `mousedown`/`mouseup`, `scroll`/`scrollx`, `moverel`, `mousepos`, and timed `drag`.
+- Added AHK-style button aliases, variable/formatted arguments, validation before actions, and script-held button cleanup on exit/error/cancellation. Click and drag reject taking over a button already held by the script.
+- Added mouse examples and updated the existing AHK feature comparison and language reference with coordinate, timing, scrolling, and cleanup limits.
+- Added parser/bounds checks, native Windows input-format checks, simulated-runtime lifecycle tests, and an isolated foreground-input harness. Real input validation depends on an available foreground desktop.
+
 ## [v0.7.0] - 2026-12-06
 
 - Bare names now read variables in runtime arguments, assignments, function arguments/returns, loops, and conditions. Quoted text stays literal. Undefined names report source diagnostics instead of falling back to text.

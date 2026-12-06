@@ -565,4 +565,30 @@ key(chord)
 '@ -Check
 if ($checked.Code -ne 0 -or $checked.Out -ne 'Syntax OK') { throw 'Syntax checking evaluated variable names.' }
 $script:passed++
+$checked = Invoke-Script 'Mouse commands and variable arguments syntax' @'
+click()
+click("right")
+click(button)
+mousedown("LButton")
+mouseup(button)
+scroll(ticks)
+scrollx(-2)
+moverel(dx, dy)
+mousepos(x, y)
+drag(x, y, duration)
+drag(100, 200, 300, "x2")
+'@ -Check
+if ($checked.Code -ne 0 -or $checked.Out -ne 'Syntax OK') { throw 'Mouse syntax check failed.' }
+$script:passed++
+Assert-Output 'Zero scrolling performs no input' "let ticks 0`nscroll(ticks)`nscrollx(ticks)`nprint(`"done`")" 'done'
+foreach ($source in @('click("wheel")', 'click("left", 2)', 'mousedown()', 'mouseup("bad")', 'scroll()', 'scrollx(1, 2)', 'moverel(1)', 'mousepos(x, X)', 'mousepos("x", y)', 'mousepos(x, false)', 'drag(1, 2)', 'drag(1, 2, 0, "invalid")', 'drag(1, 2, 0, "left", 9)')) {
+    Assert-Error "Invalid mouse syntax: $source" $source -Check
+}
+foreach ($source in @('scroll(10001)', 'scrollx(-10001)', 'scroll(1.5)', 'moverel(32768, 0)', 'moverel(0, -32769)', 'drag(1, 2, -1)', 'drag(1, 2, 60001)', 'drag(40000, 2, 10)', 'drag(1, 40000, 10)')) {
+    Assert-Error "Mouse bounds fail before input: $source" $source
+}
+foreach ($command in @('click', 'mousedown', 'mouseup')) {
+    Assert-Error "Dynamic invalid mouse button: $command" ("let button `"invalid`"`n$command(button)")
+}
+Assert-Error 'Dynamic drag button validated before moving' "let button `"invalid`"`ndrag(1, 2, 10, button)"
 Write-Output "Senda language checks passed ($script:passed cases)."
