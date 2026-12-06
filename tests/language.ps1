@@ -698,4 +698,88 @@ foreach ($source in @('strlen("n","abc")','strlen(true,"abc")','strlen(n)','strl
 foreach ($source in @('substr(s,"abc",0)','substr(s,"abc",1,-1)','substr(s,"abc",1.5)','substr(s,"abc",2147483648)','substr(s,"abc",1,1.0)','strfind(p,"abc","a",0)','strfind(p,"abc","a",-1)','strfind(p,"abc","")','strreplace(s,"abc","","x")','strlen(n,missing)')) {
     Assert-Error "Text runtime validation: $source" $source
 }
+Assert-Output 'Math functions in arithmetic and conditions' @'
+let x -2.5
+calc value abs(x)+ceil(x)+floor(x)+trunc(x)
+print(value)
+calc value sqrt(pow(3,2)+pow(4,2))
+print(value)
+calc value max(1,min(9,3,7),-2)
+print(value)
+calc value round(1.25,1)
+print(value)
+calc value round(-1.25,1)
+print(value)
+calc value round(125,-1)
+print(value)
+calc value round(-125,-1)
+print(value)
+calc value ROUND(-2.5)
+print(value)
+calc value floor(-2.1)
+print(value)
+calc value trunc(-2.9)
+print(value)
+if sqrt(pow(3,2)+pow(4,2)) == 5 and round(1.25,1) == 1.3 and abs(-5) == 5 {
+  print("matched")
+}
+let abs 7
+calc value abs+abs(-2)
+print(value)
+'@ "-4.5`n5`n3`n1.3`n-1.3`n130`n-130`n-3`n-3`n-2`nmatched`n9"
+Assert-Output 'Transcendental functions and numeric extremes' @'
+calc value sin(0)+cos(0)+tan(0)+asin(0)+acos(1)+atan(0)+log(1)+log10(100)+exp(0)
+print(value)
+calc value round(1e308,15)
+if value >= 1e308 and value <= 1e308 {
+  print("large finite round")
+}
+calc value exp(-10000)
+print(value)
+calc value round(-0.1)
+print(value)
+if abs(sin(asin(0.5))-0.5) < 0.000001 and abs(exp(log(10))-10) < 0.000001 {
+  print("identities")
+}
+'@ "4`nlarge finite round`n0`n0`nidentities"
+Assert-Output 'Math functions respect short circuit evaluation' @'
+if true or sqrt(-1) > 0 {
+  print("or skipped")
+}
+if false and pow(missing,2) > 0 {
+  print("unreachable")
+}
+if true or round(1,99) > 0 {
+  print("arguments skipped")
+}
+'@ "or skipped`narguments skipped"
+Assert-Output 'Math in local functions and while loops' @'
+call magnitude -3 4 -> result
+print(result)
+let n 3
+while abs(n) > 1 {
+  calc n n-1
+}
+print(n)
+function magnitude x y {
+  calc answer sqrt(pow(x,2)+pow(y,2))
+  return answer
+}
+'@ "5`n1"
+foreach ($expression in @('sqrt(-1)','log(0)','log(-1)','log10(0)','acos(2)','asin(-2)','pow(-2,0.5)','pow(0,-1)','exp(10000)','pow(1e308,2)','round(1,1.5)','round(1,16)','round(1,-16)','sqrt(missing)')) {
+    Assert-Error "Math runtime validation: $expression" "calc value $expression"
+    Assert-Error "Condition math runtime validation: $expression" "if $expression > 0 {`nprint(`"unreachable`")`n}"
+    $checked = Invoke-Script "Math syntax only: $expression" "calc value $expression" -Check
+    if ($checked.Code -ne 0) { throw "Syntax check evaluated $expression" }
+    $script:passed++
+}
+foreach ($expression in @('sqrt()','pow(2)','abs(1,2)','max(1)','round()','round(1,2,3)','unknown(1)','max(1,)','max(,1)','sqrt(1','sqrt(1))','max(1 2)','sqrt(,)',('max('+ ((1..65) -join ',') + ')'))) {
+    Assert-Error "Invalid math syntax: $expression" "calc value $expression" -Check
+    Assert-Error "Invalid skipped math syntax: $expression" "if true or $expression > 0 {`nprint(`"unreachable`")`n}" -Check
+}
+$nested = ('abs(' * 70) + '1' + (')' * 70)
+Assert-Error 'Math call nesting is bounded' "calc value $nested" -Check
+Assert-Error 'Condition math call nesting is bounded' "if $nested > 0 {`nprint(`"unreachable`")`n}" -Check
+$many = 'max(' + ((1..64) -join ',') + ')'
+Assert-Output '64 argument math call' "calc value $many`nprint(value)" '64'
 Write-Output "Senda language checks passed ($script:passed cases)."

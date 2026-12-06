@@ -4,6 +4,7 @@
 #include <iostream>
 #include <cstring>
 #include <functional>
+#include <limits>
 
 using namespace senda;
 void require(bool condition, const char* message) {
@@ -91,6 +92,11 @@ int main() {
         require(clipboardReads == 1, "Clipboard condition was evaluated more than once.");
         require(condition("\"clipboard\" == \"clipboard\"", 1, expand, clipboard), "Quoted clipboard text was not literal.");
         require(clipboardReads == 1, "Quoted clipboard value read the clipboard.");
+        require(condition("true or sqrt(clipboard) > 0", 1, expand, clipboard), "Skipped math argument was evaluated.");
+        require(clipboardReads == 1, "Skipped math call read the clipboard.");
+        fails([&] { condition("false and unknown(1) > 0", 1, expand, clipboard); }, "Unknown math function");
+        require(mathFunction("round", {1e308, 15}, 1, true) == 1e308, "Rounding large finite values overflowed.");
+        fails([] { mathFunction("abs", {std::numeric_limits<double>::infinity()}, 1, true); }, "finite");
         std::cout << "Native boundary checks passed (Unicode, text operations/limits, clipboard memory, keys, mouse input formats, numeric limits). No clipboard opened or input sent.\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

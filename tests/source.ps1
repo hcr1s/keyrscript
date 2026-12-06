@@ -113,6 +113,14 @@ try {
     $main = Write-Fixture 'runtime/main.senda' "include helper.senda`ncall fail"
     Assert-SourceError 'Included file and line in runtime diagnostic' $main '(?s)helper\.senda.*[Ll]ine 2:'
 
+    [void](Write-Fixture 'math-runtime/helper.senda' "function fail {`ncalc value sqrt(-1)`n}")
+    $main = Write-Fixture 'math-runtime/main.senda' "include helper.senda`ncall fail"
+    Assert-SourceError 'Included math runtime error retains source location' $main '(?s)helper\.senda.*[Ll]ine 2:'
+
+    [void](Write-Fixture 'math-syntax/helper.senda' "# comment`nif true or unknown(1) > 0 {`n}")
+    $main = Write-Fixture 'math-syntax/main.senda' "print `"unreachable`"`ninclude helper.senda"
+    Assert-SourceError 'Included invalid skipped math call fails before execution' $main '(?s)helper\.senda.*[Ll]ine 2:'
+
     $main = Write-Fixture 'invalid-utf8/main.senda' "print `"unreachable`"`ninclude invalid.senda"
     $invalid = Write-Fixture 'invalid-utf8/invalid.senda' ''
     [IO.File]::WriteAllBytes($invalid, [byte[]]@(0xC0, 0xAF))

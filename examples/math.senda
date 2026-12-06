@@ -1,0 +1,8 @@
+let width 12
+let height 5
+calc diagonal sqrt(pow(width, 2) + pow(height, 2))
+calc delay max(50, round(1000 / diagonal))
+print(f"Diagonal: {diagonal}; delay: {delay} ms")
+if abs(diagonal-13) < 0.000001 and min(width,height) > 0 {
+  print("Dimensions are valid")
+}

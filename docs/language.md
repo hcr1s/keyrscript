@@ -1,4 +1,4 @@
-# Senda language reference (0.7.3)
+# Senda language reference (0.7.4)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -41,6 +41,38 @@ print(total)
 Arithmetic uses finite IEEE 754 double values, so decimal results may include rounding error. Variables used in arithmetic must contain numbers. Division or remainder by zero, nonnumeric operands, and nonfinite results are runtime errors. `--check` validates syntax without reading variables or calculating: `calc value 1 / 0` passes syntax checking and fails when executed.
 
 Assignments outside functions, including inside hotkey and loop blocks, update globals. Each function call has its own local variables. Within a function, `let` and `calc` always write locally, even when a global has the same name. Reads first use that function's locals, then globals. A function cannot read its caller's locals or change globals directly. Blocks within a function share that call's local scope. A captured function result is assigned in the caller's scope: local when the caller is a function, global otherwise.
+
+## Math functions in expressions
+
+Built-in math calls work inside `calc`, `if`, and `while`, including nested calls and arithmetic arguments. Names are case insensitive. Arguments use commas; parentheses are required for calls. Existing variable and user-defined function names are unchanged: `abs` reads a variable, `abs(value)` calls the built-in, and `call abs value` still calls a user function if one is defined.
+
+```text
+let width 12
+let height 5
+calc diagonal sqrt(pow(width, 2) + pow(height, 2))
+if abs(diagonal-13) < 0.000001 {
+  print("Matched")
+}
+```
+
+| Function | Behavior |
+| --- | --- |
+| `abs(x)` | Absolute value. |
+| `ceil(x)`, `floor(x)` | Round toward positive or negative infinity. |
+| `trunc(x)` | Remove the fractional part, toward zero. |
+| `round(x [, digits])` | Round to the nearest value, with ties away from zero. Digits default to 0; an integer from -15 through 15 selects decimal places. Negative digits round tens, hundreds, etc. |
+| `sqrt(x)` | Square root; negative inputs fail. |
+| `pow(x, y)` | Raise x to y. Non-real or infinite results fail; `pow(0,0)` returns 1. |
+| `min(x, y, ...)`, `max(x, y, ...)` | Smallest/largest of 2 to 64 numeric arguments. |
+| `sin(x)`, `cos(x)`, `tan(x)` | Trigonometric functions with angles in radians. |
+| `asin(x)`, `acos(x)`, `atan(x)` | Inverse trigonometric functions, returning radians. `asin` and `acos` require -1 through 1. |
+| `exp(x)`, `log(x)`, `log10(x)` | Exponential, natural logarithm, and base-10 logarithm. Logarithms require positive inputs. |
+
+Arguments/results use the same finite double arithmetic as `calc`. Invalid domains and overflow produce source diagnostics; underflow may round to zero. `round` performs binary floating-point scaling, so a decimal that is not represented exactly may round differently from exact decimal arithmetic. Results use ordinary numeric formatting, without fixed trailing decimal places. Transcendental results are approximate; use a tolerance when comparing them. These functions do not introduce a separate decimal or integer type.
+
+`--check` validates function names, argument counts, separators, and nesting without calculating. Short-circuited conditions likewise validate unused calls but do not evaluate their arguments or results: `true or sqrt(-1) > 0` succeeds, while `true or unknown(1) > 0` is a syntax error. Calls share the existing 64-level expression nesting limit. User-defined function calls, text command calls, and arbitrary callbacks inside expressions are still missing.
+
+See [math.senda](../examples/math.senda) for a runnable example.
 
 ## Text processing
 
@@ -351,4 +383,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.7.3 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.7.4 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

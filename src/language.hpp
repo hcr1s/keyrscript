@@ -37,6 +37,7 @@ std::string interpolate(const std::string& value, bool formatted, int line,
     const std::function<std::string(const std::string&)>& readVariable);
 double numeric(const std::string& value, int line, const std::string& error);
 int integer(std::string text, int line, int minimum, int maximum);
+double mathFunction(const std::string& name, const std::vector<double>& arguments, int line, bool evaluate);
 std::string formatNumber(double value, int line);
 std::vector<Statement> parse(const std::string& source, bool checkFunctions = true);
 void validateFunctions(const std::vector<Statement>& statements);

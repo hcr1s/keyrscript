@@ -23,7 +23,7 @@ class Parser {
         if (depth > 64) fail("Conditions cannot nest more than 64 levels.");
     }
     bool delimiter(char c) const {
-        return space(c) || std::string_view("()+-*/%<>=!#").find(c) != std::string_view::npos;
+        return space(c) || std::string_view(",()+-*/%<>=!#").find(c) != std::string_view::npos;
     }
     void next() {
         while (position < source.size() && space(source[position])) ++position;
@@ -55,7 +55,7 @@ class Parser {
             token = {formatted ? Kind::formatted : Kind::quoted, std::move(text)};
             return;
         }
-        if (std::string_view("()+-*/%<>=!").find(c) != std::string_view::npos) {
+        if (std::string_view(",()+-*/%<>=!").find(c) != std::string_view::npos) {
             token = {Kind::symbol, std::string(1, c)};
             ++position;
             if ((c == '<' || c == '>' || c == '=' || c == '!') && position < source.size() && source[position] == '=') {
@@ -129,6 +129,20 @@ class Parser {
             fail("Expected a value in condition.");
         auto current = token;
         next();
+        if (current.kind == Kind::value && isName(current.text) && take("(")) {
+            std::vector<double> arguments;
+            if (!is(")")) {
+                for (;;) {
+                    if (arguments.size() == 64) fail("Math calls accept at most 64 arguments.");
+                    auto argument = sum(evaluate, depth + 1);
+                    arguments.push_back(evaluate ? number(argument) : 0);
+                    if (!take(",")) break;
+                }
+            }
+            if (!take(")")) fail("Expected ')' after math arguments.");
+            auto result = mathFunction(current.text, arguments, line, evaluate);
+            return evaluate ? Value{formatNumber(result, line)} : Value{};
+        }
         if (!evaluate) return {};
         if (current.kind == Kind::number) (void)numeric(current.text, line, "Condition number is outside the finite numeric range.");
         if (current.kind == Kind::value && lower(current.text) == "clipboard") return {"clipboard", true};

@@ -88,6 +88,24 @@ class ArithmeticParser {
             std::size_t start = position_++;
             while (identifierStart(current()) || digit(current())) ++position_;
             std::string name = source_.substr(start, position_ - start);
+            skipWhitespace();
+            if (current() == '(') {
+                ++position_;
+                skipWhitespace();
+                std::vector<double> arguments;
+                if (current() != ')') {
+                    for (;;) {
+                        if (arguments.size() == 64) throw error("Math calls accept at most 64 arguments.");
+                        arguments.push_back(additive(depth + 1));
+                        skipWhitespace();
+                        if (current() != ',') break;
+                        ++position_;
+                    }
+                }
+                if (current() != ')') throw error("Expected ')' after math arguments.");
+                ++position_;
+                return mathFunction(name, arguments, line_, static_cast<bool>(readVariable_));
+            }
             return readVariable_ ? numeric(readVariable_(name), line_, "Variable '" + name + "' must contain a finite number.") : 0;
         }
         throw error("Expected a number, variable, or '(' in arithmetic expression.");
@@ -341,6 +359,49 @@ int integer(std::string text, int line, int minimum, int maximum) {
     if (result.ec != std::errc{} || result.ptr != text.data() + text.size() || value < minimum || value > maximum)
         throw Error(line, "Expected an integer from " + std::to_string(minimum) + " to " + std::to_string(maximum) + ".");
     return value;
+}
+
+double mathFunction(const std::string& name, const std::vector<double>& args, int line, bool evaluate) {
+    static const std::unordered_set<std::string> unary = {
+        "abs", "ceil", "floor", "trunc", "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "log", "log10"
+    };
+    const auto command = lower(name);
+    size_t minimum = 1, maximum = 1;
+    if (command == "round") maximum = 2;
+    else if (command == "pow") minimum = maximum = 2;
+    else if (command == "min" || command == "max") { minimum = 2; maximum = 64; }
+    else if (!unary.contains(command)) throw Error(line, "Unknown math function '" + name + "'.");
+    if (args.size() < minimum || args.size() > maximum) throw Error(line, "Invalid argument count for math function '" + name + "'.");
+    if (!evaluate) return 0;
+    for (double value : args) if (!std::isfinite(value)) throw Error(line, "Math arguments must be finite numbers.");
+    double result = 0, value = args[0];
+    if (command == "abs") result = std::abs(value);
+    else if (command == "ceil") result = std::ceil(value);
+    else if (command == "floor") result = std::floor(value);
+    else if (command == "trunc") result = std::trunc(value);
+    else if (command == "sqrt") result = std::sqrt(value);
+    else if (command == "pow") result = std::pow(value, args[1]);
+    else if (command == "min") result = *std::min_element(args.begin(), args.end());
+    else if (command == "max") result = *std::max_element(args.begin(), args.end());
+    else if (command == "sin") result = std::sin(value);
+    else if (command == "cos") result = std::cos(value);
+    else if (command == "tan") result = std::tan(value);
+    else if (command == "asin") result = std::asin(value);
+    else if (command == "acos") result = std::acos(value);
+    else if (command == "atan") result = std::atan(value);
+    else if (command == "exp") result = std::exp(value);
+    else if (command == "log") result = std::log(value);
+    else if (command == "log10") result = std::log10(value);
+    else if (command == "round") {
+        double digits = args.size() == 2 ? args[1] : 0;
+        if (digits != std::trunc(digits) || digits < -15 || digits > 15)
+            throw Error(line, "Rounding digits must be an integer from -15 to 15.");
+        double factor = std::pow(10.0, digits), scaled = value * factor;
+        // At this magnitude a finite double has no fractional digits left to round.
+        result = std::isfinite(scaled) ? std::round(scaled) / factor : value;
+    }
+    if (!std::isfinite(result)) throw Error(line, "Math function '" + name + "' has invalid inputs or a result outside the finite numeric range.");
+    return result == 0 ? 0 : result;
 }
 
 std::string formatNumber(double result, int line) {

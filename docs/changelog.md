@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.4 - 2026-12-06
+
+- Add built-in math functions directly inside arithmetic and conditions: absolute value, rounding, roots/powers, min/max, trigonometry, exponentials, and logarithms.
+- Support nested calls, comma-separated arithmetic arguments, bounded call depth, and syntax validation without evaluating short-circuited branches.
+- Share function validation/evaluation between arithmetic and conditions; document numeric domains and rounding limits with regression tests and a runnable example.
+
 ## 0.7.3 - 2026-12-06
 
 - Add `strlen`, `substr`, `strfind`, `strreplace`, `trim`, `strlower`, and `strupper`, with bare-variable inputs and scoped destinations.
