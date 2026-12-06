@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <locale.h>
+#include <optional>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
@@ -123,6 +124,29 @@ public:
 
 struct Token { std::string value; bool quoted = false; };
 
+std::string_view trimView(std::string_view text) {
+    while (!text.empty() && whitespace(text.front())) text.remove_prefix(1);
+    while (!text.empty() && whitespace(text.back())) text.remove_suffix(1);
+    return text;
+}
+
+std::string_view stripComment(std::string_view line, bool hashHotkey = false) {
+    bool quoted = false;
+    bool escaped = false;
+    for (std::size_t i = 0; i < line.size(); ++i) {
+        char c = line[i];
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') quoted = true;
+        else if ((c == '#' && !(hashHotkey && i < line.find("::"))) ||
+                 (c == '-' && i + 1 < line.size() && line[i + 1] == '-') ||
+                 (c == ';' && (i == 0 || whitespace(line[i - 1])))) return line.substr(0, i);
+    }
+    return line;
+}
+
 std::vector<Token> tokenize(std::string_view line, int lineNumber) {
     std::vector<Token> result;
     for (std::size_t i = 0; i < line.size();) {
@@ -157,6 +181,78 @@ std::vector<Token> tokenize(std::string_view line, int lineNumber) {
         }
     }
     return result;
+}
+
+struct CallSyntax {
+    std::string name;
+    std::vector<Token> arguments;
+    bool block = false;
+};
+
+std::optional<CallSyntax> callSyntax(std::string_view text, int line) {
+    text = trimView(text);
+    auto open = text.find('(');
+    if (open == std::string_view::npos || !isName(std::string(trimView(text.substr(0, open))))) return std::nullopt;
+    CallSyntax result;
+    result.name = std::string(trimView(text.substr(0, open)));
+    bool quoted = false;
+    bool escaped = false;
+    std::size_t close = std::string_view::npos;
+    std::size_t start = open + 1;
+    for (std::size_t i = start; i < text.size(); ++i) {
+        char c = text[i];
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (c == '\\') escaped = true;
+            else if (c == '"') quoted = false;
+        } else if (c == '"') quoted = true;
+        else if (c == '(') throw Error(line, "Nested calls are not supported here.");
+        else if (c == ',' || c == ')') {
+            auto part = trimView(text.substr(start, i - start));
+            if (!part.empty()) {
+                auto tokens = tokenize(part, line);
+                if (tokens.size() != 1) throw Error(line, "Call arguments must be single values.");
+                result.arguments.push_back(std::move(tokens[0]));
+            } else if (c == ',' || !result.arguments.empty()) throw Error(line, "Empty call argument.");
+            start = i + 1;
+            if (c == ')') { close = i; break; }
+        }
+    }
+    if (close == std::string_view::npos) throw Error(line, "Call is missing ')'.");
+    auto tail = trimView(text.substr(close + 1));
+    if (tail == "do") result.block = true;
+    else if (!tail.empty()) throw Error(line, "Unexpected text after ')'.");
+    return result;
+}
+
+std::string valueArgument(const Token& token, int line) {
+    if (token.quoted || token.value == "true" || token.value == "false") return token.value;
+    if (isName(token.value))
+        return "${" + token.value + "}";
+    if (token.value.starts_with("${") && token.value.ends_with('}') &&
+        isName(token.value.substr(2, token.value.size() - 3))) return token.value;
+    try { numeric(token.value, line, "Expected a literal or variable."); }
+    catch (const Error&) { throw Error(line, "Call arguments need a literal or variable; assign expressions first."); }
+    return token.value;
+}
+
+std::string ahkChord(std::string chord, int line) {
+    if (chord.empty() || chord.find_first_of("^!+#") != 0) return chord;
+    std::string named;
+    std::size_t i = 0;
+    while (i < chord.size()) {
+        switch (chord[i]) {
+            case '^': named += "Ctrl+"; break;
+            case '!': named += "Alt+"; break;
+            case '+': named += "Shift+"; break;
+            case '#': named += "Win+"; break;
+            default: goto done;
+        }
+        ++i;
+    }
+done:
+    if (i == chord.size()) throw Error(line, "AHK hotkey is missing its key.");
+    return named + chord.substr(i);
 }
 
 void validateCalls(const std::vector<Statement>& statements, const std::unordered_map<std::string, const Statement*>& functions) {
@@ -228,26 +324,140 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
     };
     std::vector<Statement> root;
     std::vector<Statement> frames;
+    std::vector<bool> endBlocks;
+    auto closeBlock = [&](int number, bool ending) {
+        if (frames.empty()) throw Error(number, ending ? "Unexpected 'end'." : "Unexpected closing brace.");
+        if (endBlocks.back() != ending) throw Error(number, ending ? "Expected '}'." : "Expected 'end'.");
+        Statement complete = std::move(frames.back());
+        frames.pop_back();
+        endBlocks.pop_back();
+        auto& current = frames.empty() ? root : frames.back().body;
+        if (complete.command == "else") {
+            current.back().otherwise = std::move(complete.body);
+            current.back().hasOtherwise = true;
+        } else current.push_back(std::move(complete));
+    };
     std::size_t position = source.starts_with("\xEF\xBB\xBF") ? 3 : 0;
     int line = 0;
     while (position < source.size()) {
         ++line;
         std::size_t end = source.find('\n', position);
         if (end == std::string::npos) end = source.size();
-        auto tokens = tokenize(std::string_view(source).substr(position, end - position), line);
+        auto raw = std::string_view(source).substr(position, end - position);
         position = end == source.size() ? end : end + 1;
-        if (tokens.empty()) continue;
-        if (tokens.size() == 1 && tokens[0].value == "}" && !tokens[0].quoted) {
-            if (frames.empty()) throw Error(line, "Unexpected closing brace.");
-            Statement complete = std::move(frames.back());
-            frames.pop_back();
-            auto& current = frames.empty() ? root : frames.back().body;
-            if (complete.command == "else") {
-                current.back().otherwise = std::move(complete.body);
-                current.back().hasOtherwise = true;
-            } else current.push_back(std::move(complete));
+        auto trimmed = trimView(raw);
+        auto possibleHotkey = trimmed.find("::");
+        bool hashHotkey = possibleHotkey != std::string_view::npos &&
+                          trimmed.substr(0, possibleHotkey).find_first_of(" \t\"(") == std::string_view::npos;
+        auto code = trimView(stripComment(raw, hashHotkey));
+        if (code.empty()) continue;
+        if (code == "}" || code == "end") {
+            closeBlock(line, code == "end");
             continue;
         }
+        auto separator = code.find("::");
+        bool ahkHotkey = separator != std::string_view::npos &&
+                         code.substr(0, separator).find_first_of(" \t\"(") == std::string_view::npos;
+        if (ahkHotkey && trimView(code.substr(separator + 2)) != "{") {
+            if (!frames.empty()) throw Error(line, "'hotkey' must be at the top level.");
+            auto action = trimView(code.substr(separator + 2));
+            if (action.empty()) throw Error(line, "AHK hotkey needs an action or '{'.");
+            bool quoted = false;
+            bool escaped = false;
+            for (std::size_t i = 0; i + 1 < action.size(); ++i) {
+                if (quoted) {
+                    if (escaped) escaped = false;
+                    else if (action[i] == '\\') escaped = true;
+                    else if (action[i] == '"') quoted = false;
+                } else if (action[i] == '"') quoted = true;
+                else if (action[i] == ':' && action[i + 1] == ':') throw Error(line, "Nested AHK hotkeys are not supported.");
+            }
+            std::vector<Statement> body;
+            try { body = parse(std::string(action), false); }
+            catch (const Error& error) { throw Error(line, error.detail); }
+            if (body.size() != 1 || body[0].command == "function" || body[0].command == "hotkey" || body[0].command == "include")
+                throw Error(line, "AHK hotkey needs one action.");
+            body[0].line = line;
+            Statement hotkey;
+            hotkey.command = "hotkey";
+            hotkey.arguments = {ahkChord(std::string(trimView(code.substr(0, separator))), line)};
+            hotkey.line = line;
+            parseChord(hotkey.arguments[0], line);
+            hotkey.body = std::move(body);
+            root.push_back(std::move(hotkey));
+            continue;
+        }
+        std::vector<Token> tokens;
+        bool opensEnd = false;
+        bool luaElse = code == "else" && !frames.empty() && frames.back().command == "if" && endBlocks.back();
+        if (luaElse) {
+            closeBlock(line, true);
+            tokens = {{"else"}, {"{"}};
+            opensEnd = true;
+        } else if (ahkHotkey) {
+            auto name = trimView(code.substr(0, separator));
+            if (name.empty()) throw Error(line, "AHK hotkey is missing its key.");
+            tokens = {{"hotkey"}, {ahkChord(std::string(name), line)}, {"{"}};
+        } else if (code.starts_with("function ") && callSyntax(code.substr(9), line)) {
+            auto call = *callSyntax(code.substr(9), line);
+            if (call.block) throw Error(line, "Function definitions end with 'end'.");
+            tokens.push_back({"function"});
+            tokens.push_back({std::move(call.name)});
+            for (auto& argument : call.arguments) tokens.push_back(std::move(argument));
+            tokens.push_back({"{"});
+            opensEnd = true;
+        } else if ((code.starts_with("if ") && code.ends_with(" then")) ||
+                   (code.starts_with("while ") && code.ends_with(" do"))) {
+            bool condition = code.starts_with("if ");
+            auto inner = trimView(code.substr(condition ? 3 : 6, code.size() - (condition ? 8 : 9)));
+            auto parts = tokenize(inner, line);
+            if (parts.size() != 3) throw Error(line, "Use 'if left operator right then' or 'while left operator right do'.");
+            tokens.push_back({condition ? "if" : "while"});
+            tokens.push_back({!parts[0].quoted && lower(parts[0].value) == "clipboard" ? parts[0].value : valueArgument(parts[0], line)});
+            tokens.push_back(std::move(parts[1]));
+            tokens.push_back({valueArgument(parts[2], line)});
+            tokens.push_back({"{"});
+            opensEnd = true;
+        } else if (auto call = callSyntax(code, line)) {
+            auto command = lower(call->name);
+            bool builtin = arity.contains(command) || command == "calc" || command == "call" || command == "function";
+            tokens.push_back({builtin ? command : "call"});
+            if (!builtin) tokens.push_back({std::move(call->name)});
+            for (auto& argument : call->arguments) {
+                bool literal = command == "key" || command == "keydown" || command == "keyup" ||
+                               command == "hotkey" || command == "include";
+                tokens.push_back({literal ? argument.value : valueArgument(argument, line), argument.quoted});
+            }
+            if (call->block) { tokens.push_back({"{"}); opensEnd = true; }
+        } else {
+            auto equal = code.find('=');
+            auto left = equal == std::string_view::npos ? std::string_view{} : trimView(code.substr(0, equal));
+            if (left.starts_with("local ")) left = trimView(left.substr(6));
+            if (isName(std::string(left))) {
+                auto right = trimView(code.substr(equal + 1));
+                if (right.empty()) throw Error(line, "Assignment needs a value.");
+                if (auto call = callSyntax(right, line)) {
+                    if (call->block || arity.contains(lower(call->name))) throw Error(line, "Only named functions return values here.");
+                    tokens = {{"call"}, {std::move(call->name)}};
+                    for (auto& argument : call->arguments) tokens.push_back({valueArgument(argument, line), argument.quoted});
+                    tokens.push_back({"->"});
+                    tokens.push_back({std::string(left)});
+                } else {
+                    auto value = tokenize(right, line);
+                    if (value.size() == 1 && (value[0].quoted || isName(value[0].value)))
+                        tokens = {{"let"}, {std::string(left)}, {valueArgument(value[0], line)}};
+                    else {
+                        arithmetic(std::string(right), line, {});
+                        tokens = {{"calc"}, {std::string(left)}, {std::string(right)}};
+                    }
+                }
+            } else tokens = tokenize(code, line);
+        }
+        if (tokens.empty()) continue;
+        if (tokens[0].value == "return" && tokens.size() == 2 && !tokens[1].quoted &&
+            std::any_of(frames.begin(), frames.end(), [&](const Statement& frame) {
+                return frame.command == "function" && endBlocks[&frame - frames.data()];
+            })) tokens[1].value = valueArgument(tokens[1], line);
         bool opens = tokens.back().value == "{" && !tokens.back().quoted;
         if (opens) tokens.pop_back();
         if (tokens.empty()) throw Error(line, "Expected a block command before '{'.");
@@ -309,14 +519,18 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
                 if (frame->command == "repeat" || frame->command == "while") { loop = true; break; }
             if (!loop) throw Error(line, "'" + command + "' is only valid inside a loop.");
         }
-        if (command == "key" || command == "hotkey") parseChord(arguments[0], line);
+        if (command == "key" || command == "hotkey") {
+            arguments[0] = ahkChord(arguments[0], line);
+            parseChord(arguments[0], line);
+        }
         if (command == "keydown" || command == "keyup") parseKey(arguments[0], line);
         if (opens) {
             if (frames.size() >= 64) throw Error(line, "Blocks cannot nest more than 64 levels.");
             frames.push_back(std::move(statement));
+            endBlocks.push_back(opensEnd);
         } else current.push_back(std::move(statement));
     }
-    if (!frames.empty()) throw Error(frames.back().line, "Block is missing a closing brace.");
+    if (!frames.empty()) throw Error(frames.back().line, endBlocks.back() ? "Block is missing 'end'." : "Block is missing a closing brace.");
     if (checkFunctions) validateFunctions(root);
     return root;
 }

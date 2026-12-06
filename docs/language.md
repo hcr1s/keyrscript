@@ -1,14 +1,32 @@
-# Senda language reference (0.6.3)
+# Senda language reference (0.6.4)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
+## Syntax choices
+
+Senda accepts these equivalent forms, so new scripts can use familiar Luau-like calls and blocks while older scripts keep working:
+
+| Luau-inspired form | Existing Senda form |
+| --- | --- |
+| `print("Hello")` | `print "Hello"` |
+| `local name = "Ada"` | `let name "Ada"` |
+| `count = count + 1` | `calc count count + 1` |
+| `if count >= 3 then ... end` | `if ${count} >= 3 { ... }` |
+| `function greet(name) ... end` | `function greet name { ... }` |
+| `local result = greet(name)` | `call greet ${name} -> result` |
+| `hotkey("Ctrl+Alt+G") do ... end` | `hotkey Ctrl+Alt+G { ... }` |
+
+The new call form accepts quoted strings, numbers, Boolean words `true`/`false`, and bare variable names as arguments. A bare name in `print(name)` reads the variable; the older `print name` prints the word `name`. Arithmetic in a call, such as `print(2+2)`, is rejected: assign it first, then call `print(result)`. Function return values can be captured with `local result = greet(name)`. Nested calls, multiple return values, Luau tables, and general Luau expressions are not implemented. `local` uses Senda's existing scope: assignments inside a function are call-local, while assignments at the top level, including inside hotkeys and loops, are script globals. Names remain case insensitive.
+
+AHK-style hotkeys accept the common `^` (Ctrl), `!` (Alt), `+` (Shift), and `#` (Win) modifiers. For example, `^!g::{ ... }` is the same chord as `hotkey("Ctrl+Alt+G") do ... end`; `^!q::exit` is a one-line hotkey. These are Senda actions, not full AHK syntax: hook modifiers, context-sensitive hotkeys, hotstrings, AHK `Send` key escapes, and AHK script execution are still unsupported. See [the AHK-style example](../examples/hotkey-ahk.senda).
+
 ## Statements, strings, and comments
 
-Each nonempty line contains one statement. Separate arguments with whitespace. Commands, variable names, and function names are case insensitive. Names start with an ASCII letter or underscore and contain only ASCII letters, digits, or underscores.
+Each nonempty line contains one statement. In the older command form, separate arguments with whitespace. Commands, variable names, and function names are case insensitive. Names start with an ASCII letter or underscore and contain only ASCII letters, digits, or underscores.
 
-Double quotes group an argument containing spaces or an empty string. Supported escapes inside strings are `\n`, `\t`, `\"`, and `\\`. A closing quote must be followed by whitespace, a comment, or the end of the line. `#` starts a comment anywhere outside a quoted string, including directly after an argument. Quoted `"{"`, `"}"`, and `"#"` are ordinary text.
+Double quotes group an argument containing spaces or an empty string. Supported escapes inside strings are `\n`, `\t`, `\"`, and `\\`. A closing quote in the older form must be followed by whitespace, a comment, or the end of the line. `#` and `--` start comments outside quoted strings. A semicolon starts an AHK-style comment at the beginning of a line or after whitespace. Quoted `"{"`, `"}"`, and `"#"` are ordinary text.
 
-Block headers end with a separate `{` token. Put the closing `}` on its own line. Block bodies cannot appear on the header line. `else {` belongs on a new line after the preceding `}`; blank lines and comments may appear between them.
+Older block headers end with a separate `{` token and close with `}` on its own line. Luau-inspired `if ... then`, `while ... do`, `repeat(count) do`, `function name(args)`, and `hotkey("chord") do` blocks close with `end`. Their bodies start on the next line. A Luau-inspired `else` appears before the matching `end`, on its own line. A closing `}` cannot close an `end` block, and vice versa. AHK-style `chord::{` blocks close with `}`.
 
 ```text
 print "{ # ordinary text }" # comment
@@ -17,7 +35,7 @@ let path "C:\\work\\notes.txt"
 
 ## Variables and arithmetic
 
-All stored values are strings. `let` creates or replaces a variable; it does not evaluate arithmetic. `${name}` substitutes a variable's value into an argument, quoted or unquoted. An undefined variable is an error. Substitution does not recursively expand text contained in a variable.
+All stored values are strings. `let` creates or replaces a variable; it does not evaluate arithmetic. `local name = "Ada"` and `name = "Ada"` are assignment spellings with Senda's existing scope. A numeric expression on the right, such as `count = count + 1`, evaluates like `calc count count + 1`. `${name}` substitutes a variable's value into an older-form argument or a quoted string. Bare names in parenthesized calls and Luau-inspired conditions read variables. An undefined variable is an error. Substitution does not recursively expand text contained in a variable.
 
 ```text
 let name "Ada"
@@ -35,7 +53,7 @@ Assignments outside functions, including inside hotkey and loop blocks, update g
 
 ## Conditions and loops
 
-`if` and `while` take exactly three arguments: a left value, a comparison operator, and a right value. Arguments can contain `${name}` substitutions. A condition does not evaluate arithmetic; use `calc` first.
+`if` and `while` take exactly three arguments: a left value, a comparison operator, and a right value. The older form uses `${name}` substitutions; `if count >= 3 then` and `while count < 10 do` read bare variable names. A condition does not evaluate arithmetic; assign a calculation first.
 
 | Operator | Comparison |
 | --- | --- |
@@ -59,11 +77,11 @@ else {
 
 ## Functions
 
-Define a function at the top level using `function name parameter ... {` and invoke it with `call name argument ...`. Definitions can appear before or after their calls. Function names must be unique, parameter names must be unique within a function, and each call must supply exactly the declared number of arguments.
+Define a function at the top level using `function greet(name) ... end` or `function greet name { ... }`. Call it with `greet(name)` or `call greet ${name}`. Definitions can appear before or after their calls. Function names must be unique, parameter names must be unique within a function, and each call must supply exactly the declared number of arguments.
 
 Arguments are strings, with substitutions evaluated in the caller's scope before the callee receives them. Calls can appear inside functions, loops, conditions, and hotkeys. Functions may call themselves.
 
-`return` ends the current function immediately, including from inside its nested loops. It accepts zero or one string argument. `return "Hello ${name}"` returns a substituted string; bare `return` and reaching the closing brace return the empty string. Return arguments do not evaluate arithmetic: calculate a value first, then use `return ${result}`. `return` is valid only inside a function.
+`return` ends the current function immediately, including from inside its nested loops. It accepts zero or one string argument. `return "Hello ${name}"` returns a substituted string; in a Luau-inspired function, `return name` returns the variable. Bare `return` and reaching the closing brace or `end` return the empty string. Return arguments do not evaluate arithmetic: calculate a value first, then return the result. `return` is valid only inside a function.
 
 Use `call function arguments ... -> destination` to capture a returned string. The destination must be a variable name, not a substitution. It is created or replaced in the caller's scope after the callee returns. A call without `-> destination` discards the result. The destination is not passed as a function argument.
 
@@ -149,17 +167,17 @@ Key names use Windows virtual-key names compatible with the earlier runtime, suc
 
 ## Hotkeys and stopping a script
 
-Hotkeys must be declared at the top level. All hotkeys are registered before top-level statements run. A registration failure, such as a shortcut already in use, stops execution with an error. Once top-level statements finish, scripts without hotkeys exit; scripts with hotkeys remain active.
+Hotkeys must be declared at the top level. All hotkeys are registered before top-level statements run. A registration failure, such as a shortcut already in use, stops execution with an error. Once top-level statements finish, scripts without hotkeys exit; scripts with hotkeys remain active. `hotkey("Ctrl+Alt+G") do ... end`, `hotkey Ctrl+Alt+G { ... }`, and `^!g::{ ... }` use the same runtime registration and limits.
 
 ```text
-hotkey Ctrl+Alt+G {
-  send "Hello from Senda!"
-  key Enter
-}
+hotkey("Ctrl+Alt+G") do
+  send("Hello from Senda!")
+  key("Enter")
+end
 
-hotkey Ctrl+Alt+Q {
+hotkey("Ctrl+Alt+Q") do
   exit
-}
+end
 ```
 
 Ordinary hotkeys are dropped while another block is executing; they are not queued. An accepted ordinary hotkey waits for its triggering keys to be released before running its body. If the keys remain held for more than five seconds, the script stops with an error.
@@ -178,4 +196,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.6.0 has string variables, numeric arithmetic conversion, string-returning functions, and source inclusion. It does not yet have a typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey syntax.
+Version 0.6.4 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, Luau-inspired syntax forms, and AHK-style simple hotkey spellings. It does not yet have a typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It cannot run complete Luau or AutoHotkey scripts.

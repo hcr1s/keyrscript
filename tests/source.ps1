@@ -62,6 +62,10 @@ function Assert-SourceError([string]$Name, [string]$Path, [string]$Diagnostic = 
 }
 
 try {
+    [void](Write-Fixture 'lua/include.senda' 'print("included")')
+    $luaMain = Write-Fixture 'lua/main.senda' 'include("include.senda")'
+    Assert-SourceOutput 'Parenthesized include resolves relative to source' $luaMain 'included'
+
     $unicodeFile = 'nested folder/' + [char]0xE9 + ' helpers.senda'
     [void](Write-Fixture $unicodeFile "function greeting {`nreturn hello`n}" -Bom)
     $main = Write-Fixture 'unicode main.senda' ('call greeting -> result' + "`n" + 'print "${result}"' + "`ninclude `"$unicodeFile`"") -Bom

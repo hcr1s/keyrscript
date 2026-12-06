@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.6.4] - 2026-12-06
+
+- Added Luau-inspired calls, `local`/assignment syntax, `if ... then`, `while ... do`, `repeat(...) do`, `function name(...)`, and `hotkey(...) do` blocks closed by `end`.
+- Added common AHK `^`, `!`, `+`, and `#` hotkey modifiers with multiline `::{ ... }` and one-line `::action` declarations. Added `--` and semicolon comments.
+- Preserved the existing Senda command and brace forms; documented scope and expression limits for the new syntax.
+
 ## [v0.6.3] - 2026-12-06
 
 - Show the script name in the tray tooltip and context menu.
