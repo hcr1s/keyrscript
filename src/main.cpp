@@ -1,6 +1,7 @@
 #include "language.hpp"
 #include "desktop.hpp"
 #include "source.hpp"
+#include "window.hpp"
 #include <shellapi.h>
 #include <objbase.h>
 #include <atomic>
@@ -220,6 +221,33 @@ class Host {
         } while (true);
     }
 
+    void windowWait(const std::string& command, const WindowTarget& selector, int timeout, int line) {
+        const auto deadline = GetTickCount64() + static_cast<unsigned>(timeout);
+        HWND target = nullptr;
+        if (command == "winactivate") {
+            pump();
+            target = findWindow(selector);
+            if (!target) throw Error(line, "No matching visible window to activate.");
+            if (IsIconic(target)) ShowWindowAsync(target, SW_RESTORE);
+            SetForegroundWindow(target);
+        }
+        for (;;) {
+            pump();
+            bool ready;
+            if (command == "winactivate") {
+                if (!IsWindow(target)) throw Error(line, "Target window closed during activation.");
+                ready = GetForegroundWindow() == target && IsWindowVisible(target) && !IsIconic(target);
+            } else if (command == "winwaitactive") ready = matchesWindow(GetForegroundWindow(), selector);
+            else ready = (findWindow(selector) != nullptr) == (command == "winwait");
+            if (ready) return;
+            auto now = GetTickCount64();
+            if (now >= deadline) throw Error(line, command == "winactivate"
+                ? "Window activation timed out; Windows may have denied foreground access."
+                : "Window wait timed out.");
+            wait(static_cast<int>(std::min<ULONGLONG>(20, deadline - now)));
+        }
+    }
+
     std::string read(const std::string& name, int line) const {
         auto key = lower(name);
         if (!locals.empty()) {
@@ -298,6 +326,15 @@ class Host {
                 else if (command == "click") click();
                 else if (command == "move") moveCursor(integer(args[0], statement.line, -32768, 32767), integer(args[1], statement.line, -32768, 32767));
                 else if (command == "clipboard") setClipboardText(window, args[0]);
+                else if (command == "winfind" || command == "winactive") {
+                    auto selector = parseWindowTarget(args[1], statement.line);
+                    assign(args[0], command == "winfind"
+                        ? std::to_string(reinterpret_cast<uintptr_t>(findWindow(selector)))
+                        : matchesWindow(GetForegroundWindow(), selector) ? "true" : "false");
+                } else if (command == "winactivate" || command == "winwait" || command == "winwaitactive" || command == "winwaitclose") {
+                    auto timeout = integer(args[1], statement.line, 0, 3600000);
+                    windowWait(command, parseWindowTarget(args[0], statement.line), timeout, statement.line);
+                }
                 else if (command == "run") {
                     if (args[0].find('\0') != std::string::npos) throw std::runtime_error("Launch target cannot contain NUL.");
                     auto target = wide(args[0]);

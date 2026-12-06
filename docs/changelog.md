@@ -1,5 +1,12 @@
 # Changelog
 
+## [v0.6.9] - 2026-12-06
+
+- Added `winfind` and `winactive` queries with local/global string results, plus `winactivate`, `winwait`, `winwaitactive`, and `winwaitclose` with explicit cancellable timeouts.
+- Added title-substring, executable-filename, window-class, and decimal-handle selectors for visible top-level windows. Activation restores minimized windows and confirms foreground state before continuing.
+- Documented matching, timeout, focus, and Windows activation limits; added a Notepad hotkey example and updated the existing AHK feature comparison.
+- Added real-window integration checks and regression coverage for selectors, query scope, timeouts, syntax-only checks, and cancellation during waits.
+
 ## [v0.6.8] - 2026-12-06
 
 - Replaced the condition parser with one grammar for all `if` and `while` expressions. Fixed whitespace-dependent behavior, quoted operator values, adjacent closing parentheses, and incorrect arithmetic dispatch in v0.6.6/v0.6.7.

@@ -1,4 +1,4 @@
-# Senda language reference (0.6.8)
+# Senda language reference (0.6.9)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -169,6 +169,44 @@ See [include-demo.senda](../examples/include-demo.senda) and [greetings.senda](.
 
 Key names use Windows virtual-key names compatible with the earlier runtime, such as `Enter`, `Tab`, `F6`, `A`, `D1`, `ControlKey`, and `ShiftKey`. Chords accept named modifiers or compact symbols: `^` is Ctrl, `!` is Alt, `+` is Shift, and `#` is Win. Thus `^!q` means `Ctrl+Alt+Q`. A quoted chord may also have paired backticks, as in ``hotkey("`^!q`")``; the backticks are stripped from the chord. Modifier prefixes differ from standalone key names: use `key("^a")` for a chord and `keydown ControlKey` to hold Control. Mouse button names are not accepted as keyboard keys. `key`, `keydown`, `keyup`, and `hotkey` require literal key names; `${name}` substitution is not supported for these arguments. The parser validates them before execution.
 
+## Window targeting and waits
+
+Window commands accept a selector string, with variable substitution. Prefixes and matches are case insensitive using Windows ordinal comparison:
+
+| Selector | Match |
+| --- | --- |
+| `title:Notes` | A window title containing `Notes`. |
+| `exe:notepad.exe` | The owning process's executable filename, without a path. Processes whose identity cannot be queried are skipped. |
+| `class:Notepad` | An exact window class name. |
+| `id:123456` | An unsigned decimal window handle previously returned by `winfind`. `id:0` matches nothing. |
+
+Only visible top-level windows match; child controls and hidden windows do not. Minimized windows still match. When multiple windows match, `winfind` and `winactivate` select the first Windows enumerates; that order is not guaranteed. Use the returned handle to refer to the same window in subsequent operations. Handles can become invalid and Windows can eventually reuse them after a window closes. Selector text must be nonempty, contain no NUL, and fit in 32,767 UTF-16 code units. Title matching examines up to that many code units of the caption.
+
+| Statement | Meaning |
+| --- | --- |
+| `winfind editor "exe:notepad.exe"` | Store a matching window's decimal handle in `editor`, or `0` if none matches. |
+| `winactive focused "id:${editor}"` | Store `true` if the foreground window matches, otherwise `false`. |
+| `winwait "exe:notepad.exe" 5000` | Wait until a matching visible window exists. |
+| `winwaitactive "id:${editor}" 2000` | Wait until the foreground window matches. |
+| `winwaitclose "id:${editor}" 5000` | Wait until no visible window matches. Hiding a window also satisfies this wait. |
+| `winactivate "id:${editor}" 2000` | Select an existing matching window, request restoration if minimized, request activation, and confirm that this window is foreground and restored. |
+
+All six commands also accept parentheses and commas, for example `winfind(editor, "exe:notepad.exe")`. Query destinations are literal variable names and follow the same local/global assignment rules as `let`; existing values are replaced. Results remain strings. Queries do not activate windows.
+
+Every wait and activation requires an integer timeout in milliseconds, from 0 to 3,600,000. Zero performs an immediate check. Waits poll approximately every 20 ms while processing cancellation and tray messages. A timeout produces a source-file/line error and stops the script; subsequent actions do not execute. Ordinary hotkeys still follow the busy-script rules below. The selector and timeout are evaluated once on entry; matching windows are queried again while waiting. `winactivate` pins its initially selected window, fails immediately if none exists, and fails if that window closes. Use `winwait` first when an application may not have opened yet.
+
+Windows can [deny foreground activation](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow). Senda reports a timeout if it cannot confirm activation; it does not bypass that restriction. Success confirms focus at that moment, not a focus lock: another app or the user can change it before later input. Input commands still target the foreground application. `winwait` only establishes window visibility, not that the application has finished loading its controls.
+
+```text
+winwait("exe:notepad.exe", 5000)
+winfind(editor, "exe:notepad.exe")
+winactivate("id:${editor}", 2000)
+winactive(focused, "id:${editor}")
+print("Notepad focused: ${focused}")
+```
+
+See [window-hotkey.senda](../examples/window-hotkey.senda) for a hotkey that targets Notepad. Literal selectors and query destinations are validated by `--check`; dynamic selectors and timeouts are validated when executed. Syntax checking does not inspect or activate desktop windows.
+
 ## Hotkeys and stopping a script
 
 Hotkeys must be declared at the top level. All hotkeys are registered before top-level statements run. A registration failure, such as a shortcut already in use, stops execution with an error. Once top-level statements finish, scripts without hotkeys exit; scripts with hotkeys remain active.
@@ -200,4 +238,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.6.8 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, and arithmetic on either side of a condition comparison. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.6.9 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

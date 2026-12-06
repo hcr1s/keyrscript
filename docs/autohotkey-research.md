@@ -1,4 +1,4 @@
-# AutoHotkey v2 compared with Senda 0.6.8
+# AutoHotkey v2 compared with Senda 0.6.9
 
 Reviewed **5 December 2026** against the official [AutoHotkey v2 documentation source at revision `5ca870d2b436d022474811d326551a346a38cc76`](https://github.com/AutoHotkey/AutoHotkeyDocs/tree/5ca870d2b436d022474811d326551a346a38cc76/docs). This review inspected the language, function, object, hotkey, hotstring, execution, debugging, and representative API pages linked below. The links follow the documentation's `v2` branch; the revision above identifies the snapshot reviewed.
 
@@ -6,7 +6,7 @@ This is a feature-family comparison, not a claim to have tested every AutoHotkey
 
 ## What Senda already does
 
-Senda has string variables and substitution, finite double arithmetic, grouped arithmetic and Boolean conditions, direct truth checks, `if/else`, `repeat` and `while`, `break/continue`, functions with fixed parameters/local scope/string results, and reusable source inclusion. Desktop commands register global keyboard shortcuts, send Unicode text or key chords, hold/release keys, move the cursor, left-click, set clipboard text, compare clipboard text in conditions, and ask the Windows shell to open a target. It also provides console output, cancellable sleep, an exit-only stop hotkey, and a syntax-check command that validates included files before execution.
+Senda has string variables and substitution, finite double arithmetic, grouped arithmetic and Boolean conditions, direct truth checks, `if/else`, `repeat` and `while`, `break/continue`, functions with fixed parameters/local scope/string results, and reusable source inclusion. Desktop commands register global keyboard shortcuts, send Unicode text or key chords, hold/release keys, move the cursor, left-click, set clipboard text, compare clipboard text in conditions, ask the Windows shell to open a target, find/query visible top-level windows, activate them, and wait for visibility or focus with cancellation and timeouts. It also provides console output, cancellable sleep, an exit-only stop hotkey, and a syntax-check command that validates included files before execution.
 
 These features are specified in the [language reference](language.md). The tables distinguish **partial** support from **absent** features; partial does not imply matching AutoHotkey behavior.
 
@@ -40,7 +40,7 @@ These features are specified in the [language reference](language.md). The table
 
 | Area | Senda status | What AutoHotkey has that is still missing |
 | --- | --- | --- |
-| Windows | Absent | Find/query/activate/wait/close windows; title, text, position, size, state, transparency, and styles; window groups. [Window functions](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/Win.htm), [GroupAdd](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/GroupAdd.htm) |
+| Windows | Partial: visible top-level window lookup and foreground checks by title/executable/class/handle; activation with minimized-window restoration; cancellable appearance/activation/disappearance waits | Closing, moving, resizing, explicit minimize/maximize/restore commands; title/text/position/size/state/style queries and changes; hidden-window targeting; window groups. [Window functions](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/Win.htm), [GroupAdd](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/GroupAdd.htm) |
 | Application controls | Absent | Discover controls; get/set text, selection, checked/enabled states, focus, position, and visibility; control-targeted input and Windows messages. [Control functions](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/Control.htm), [SendMessage](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/SendMessage.htm) |
 | User interfaces | Absent | Script-created windows and controls, layout/options, event callbacks, menus and tray menus. [Gui](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/Gui.htm), [Menu](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/Menu.htm) |
 | Dialogs and notifications | Absent; output is console text | Message/input boxes, tooltips, and tray notifications. [MsgBox](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/MsgBox.htm), [InputBox](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/InputBox.htm), [ToolTip](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/ToolTip.htm), [TrayTip](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/TrayTip.htm) |
@@ -62,6 +62,6 @@ These features are specified in the [language reference](language.md). The table
 
 ## How to use this comparison
 
-Use Senda today for small scripts that fit its documented commands. A macro depending on window targeting, hotstrings, file processing, timers, richer data structures, or an interactive debugger needs features Senda does not yet provide.
+Use Senda today for small scripts that fit its documented commands. Basic window targeting is implemented. Macros requiring advanced window/control operations, hotstrings, file processing, timers, richer data structures, or an interactive debugger still need features Senda does not provide.
 
 The [roadmap](roadmap.md) prioritizes dependable input, language foundations, more desktop APIs, and tooling. It does not promise to clone every AutoHotkey API. Feature presence also does not establish reliability: real foreground input, clipboard integration, keyboard layouts, and privilege boundaries require separate testing.

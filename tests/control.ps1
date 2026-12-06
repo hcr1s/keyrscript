@@ -24,7 +24,7 @@ public static class ScriptControlProbe {
 }
 '@
 $exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\tests\build\senda.exe'))
-foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000', @'
+foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000', 'winwait("id:0", 3600000)', 'winwaitactive("id:0", 3600000)', @'
 call outer -> result
 print "should not reach capture"
 function outer {
@@ -65,4 +65,4 @@ function inner {
         Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
     }
 }
-Write-Output 'Senda stop-message checks passed (busy loop, sleep, and nested captured function).'
+Write-Output 'Senda stop-message checks passed (busy loop, sleep, window waits, and nested captured function).'

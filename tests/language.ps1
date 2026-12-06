@@ -433,4 +433,33 @@ foreach ($bad in @('print("x",)', 'print(,"x")', 'sleep() 100', 'move(1 2)', 'pr
   Assert-Error "Malformed command call: $bad" $bad -Check
 }
 
+Assert-Output 'Window queries use string results and function scope' @'
+let found untouched
+call query -> result
+print "${found}:${result}"
+function query {
+  winfind(found, "id:0")
+  winactive(active, "id:0")
+  winwaitclose("id:0", 0)
+  return "${found}:${active}"
+}
+'@ 'untouched:0:false'
+foreach ($selector in @('plain title', 'title:', 'unknown:x', 'id:-1', 'id:1.5', 'id:18446744073709551616', 'exe:C:/app.exe')) {
+    Assert-Error "Invalid window selector: $selector" ('winfind found "' + $selector + '"') -Check
+}
+Assert-Error 'Invalid window query destination' 'winfind ${found} "id:0"' -Check
+Assert-Error 'Window wait requires timeout' 'winwait "id:0"' -Check
+Assert-Error 'Dynamic window selector validation' "let selector bad`nwinfind found `${selector}"
+Assert-Error 'Window wait timeout' 'winwait("id:0", 0)'
+Assert-Error 'Window active wait timeout' 'winwaitactive("id:0", 0)'
+Assert-Error 'Missing activation target' 'winactivate("id:0", 0)'
+foreach ($timeout in @('-1','3600001','1.5','text')) {
+    Assert-Error "Invalid window timeout: $timeout" ("winwaitclose id:0 $timeout")
+}
+$syntaxOnly = Invoke-Script 'Window check does not query desktop' 'winactivate("id:0", 0)' -Check
+if ($syntaxOnly.Code -ne 0 -or $syntaxOnly.Out -ne 'Syntax OK') { throw 'Window check accessed the desktop.' }
+$script:passed++
+$windowExample = Invoke-Script 'Window hotkey example syntax' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\window-hotkey.senda'))) -Check
+if ($windowExample.Code -ne 0 -or $windowExample.Out -ne 'Syntax OK') { throw 'Window hotkey example failed syntax checking.' }
+$script:passed++
 Write-Output "Senda language checks passed ($script:passed cases)."

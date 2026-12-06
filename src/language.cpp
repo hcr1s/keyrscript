@@ -1,5 +1,6 @@
 #include "language.hpp"
 #include "desktop.hpp"
+#include "window.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -162,7 +163,8 @@ std::vector<Token> tokenize(std::string_view line, int lineNumber) {
 
 std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
     static const std::unordered_set<std::string> commands = {
-        "hotkey", "send", "key", "keydown", "keyup", "sleep", "print", "click", "move", "clipboard", "run", "exit", "include"
+        "hotkey", "send", "key", "keydown", "keyup", "sleep", "print", "click", "move", "clipboard", "run", "exit", "include",
+        "winfind", "winactive", "winactivate", "winwait", "winwaitactive", "winwaitclose"
     };
     auto start = line.find_first_not_of(" \t\r");
     if (start == std::string_view::npos || !identifierStart(line[start])) return std::nullopt;
@@ -304,7 +306,8 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
     static const std::unordered_map<std::string, std::size_t> arity = {
         {"let", 2}, {"send", 1}, {"sleep", 1}, {"print", 1}, {"click", 0}, {"move", 2}, {"clipboard", 1}, {"run", 1},
         {"repeat", 1}, {"if", 3}, {"while", 3}, {"else", 0}, {"hotkey", 1}, {"exit", 0}, {"return", 0},
-        {"break", 0}, {"continue", 0}, {"key", 1}, {"keydown", 1}, {"keyup", 1}, {"include", 1}
+        {"break", 0}, {"continue", 0}, {"key", 1}, {"keydown", 1}, {"keyup", 1}, {"include", 1},
+        {"winfind", 2}, {"winactive", 2}, {"winactivate", 2}, {"winwait", 2}, {"winwaitactive", 2}, {"winwaitclose", 2}
     };
     std::vector<Statement> root;
     std::vector<Statement> frames;
@@ -394,6 +397,12 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         }
         if (command == "key" || command == "hotkey") parseChord(arguments[0], line);
         if (command == "keydown" || command == "keyup") parseKey(arguments[0], line);
+        if (command == "winfind" || command == "winactive") {
+            if (!isName(arguments[0])) throw Error(line, "Window query destination must be a variable name.");
+            if (arguments[1].find("${") == std::string::npos) parseWindowTarget(arguments[1], line);
+        } else if (command == "winactivate" || command == "winwait" || command == "winwaitactive" || command == "winwaitclose") {
+            if (arguments[0].find("${") == std::string::npos) parseWindowTarget(arguments[0], line);
+        }
         if (opens) {
             if (frames.size() >= 64) throw Error(line, "Blocks cannot nest more than 64 levels.");
             frames.push_back(std::move(statement));

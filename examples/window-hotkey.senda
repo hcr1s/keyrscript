@@ -1,0 +1,11 @@
+# Open Notepad first. Ctrl+Alt+G targets it; Ctrl+Alt+Q stops this script.
+hotkey("^!g") {
+  winwait("exe:notepad.exe", 5000)
+  winfind(editor, "exe:notepad.exe")
+  winactivate("id:${editor}", 2000)
+  send("Hello from Senda!")
+}
+
+hotkey("^!q") {
+  exit()
+}
