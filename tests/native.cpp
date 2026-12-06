@@ -97,6 +97,23 @@ int main() {
         fails([&] { condition("false and unknown(1) > 0", 1, expand, clipboard); }, "Unknown math function");
         require(mathFunction("round", {1e308, 15}, 1, true) == 1e308, "Rounding large finite values overflowed.");
         fails([] { mathFunction("abs", {std::numeric_limits<double>::infinity()}, 1, true); }, "finite");
+        const auto environmentKey = "SENDA_NATIVE_" + std::to_string(GetCurrentProcessId()) + "_" + std::to_string(GetTickCount64());
+        require(!getEnvironment(environmentKey), "Test environment name already exists.");
+        struct EnvironmentCleanup { std::string name; ~EnvironmentCleanup() { SetEnvironmentVariableW(wide(name).c_str(), nullptr); } } environmentCleanup{environmentKey};
+        setEnvironment(environmentKey, "");
+        require(getEnvironment(environmentKey).has_value() && getEnvironment(environmentKey)->empty(), "Empty environment value became missing.");
+        setEnvironment(environmentKey, unicode);
+        require(getEnvironment(environmentKey) == unicode, "Unicode environment value did not roundtrip.");
+        fails([&] { setEnvironment(environmentKey, std::string("bad\0value", 9)); }, "NUL");
+        fails([&] { setEnvironment(environmentKey, std::string(32768, 'x')); }, "32767");
+        require(getEnvironment(environmentKey) == unicode, "Invalid environment update changed existing value.");
+        for (const auto& name : {std::string{}, std::string("bad=name"), std::string("bad\0name", 8), std::string(32768, 'x')})
+            fails([&] { getEnvironment(name); }, "Environment name");
+        setEnvironment(environmentKey, std::string(32767, 'x'));
+        require(getEnvironment(lower(environmentKey))->size() == 32767, "Environment size boundary or case-insensitive lookup failed.");
+        setEnvironment(environmentKey, std::nullopt);
+        require(!getEnvironment(environmentKey), "Environment deletion failed.");
+        setEnvironment(environmentKey, std::nullopt);
         std::cout << "Native boundary checks passed (Unicode, text operations/limits, clipboard memory, keys, mouse input formats, numeric limits). No clipboard opened or input sent.\n";
         return 0;
     } catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

@@ -188,7 +188,8 @@ std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
         "hotkey", "send", "key", "keydown", "keyup", "sleep", "print", "click", "move", "clipboard", "run", "exit", "include",
         "winfind", "winactive", "winactivate", "winwait", "winwaitactive", "winwaitclose",
         "mousedown", "mouseup", "scroll", "scrollx", "moverel", "mousepos", "drag",
-        "keystate", "mousestate", "keywait", "mousewait", "clipread", "clipwait"
+        "keystate", "mousestate", "keywait", "mousewait", "clipread", "clipwait",
+        "argcount", "arg", "scriptpath", "scriptdir", "workdir", "setworkdir", "envget", "envexists", "envset", "envdelete"
     };
     auto start = line.find_first_not_of(" \t\r");
     if (start == std::string_view::npos || !identifierStart(line[start])) return std::nullopt;
@@ -423,7 +424,9 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         {"break", 0}, {"continue", 0}, {"key", 1}, {"keydown", 1}, {"keyup", 1}, {"include", 1},
         {"winfind", 2}, {"winactive", 2}, {"winactivate", 2}, {"winwait", 2}, {"winwaitactive", 2}, {"winwaitclose", 2},
         {"mousedown", 1}, {"mouseup", 1}, {"scroll", 1}, {"scrollx", 1}, {"moverel", 2}, {"mousepos", 2},
-        {"keystate", 2}, {"mousestate", 2}, {"keywait", 3}, {"mousewait", 3}, {"clipread", 1}, {"clipwait", 1}
+        {"keystate", 2}, {"mousestate", 2}, {"keywait", 3}, {"mousewait", 3}, {"clipread", 1}, {"clipwait", 1},
+        {"argcount", 1}, {"arg", 2}, {"scriptpath", 1}, {"scriptdir", 1}, {"workdir", 1}, {"setworkdir", 1},
+        {"envget", 2}, {"envexists", 2}, {"envset", 2}, {"envdelete", 1}
     };
     std::vector<Statement> root;
     std::vector<Statement> frames;
@@ -547,7 +550,9 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
             }
             if (literal(1)) parseDownState(arguments[1], line);
         }
-        if (command == "keystate" || command == "mousestate" || command == "clipread") {
+        if (command == "keystate" || command == "mousestate" || command == "clipread" ||
+            command == "argcount" || command == "arg" || command == "scriptpath" || command == "scriptdir" ||
+            command == "workdir" || command == "envget" || command == "envexists") {
             if (tokens[1].quoted || !isVariableName(arguments[0])) throw Error(line, "Query destination must be a variable name.");
         }
         if (command == "mousepos") {

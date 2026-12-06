@@ -8,6 +8,7 @@
 #include <atomic>
 #include <algorithm>
 #include <charconv>
+#include <climits>
 #include <cstdio>
 #include <filesystem>
 #include <map>
@@ -153,6 +154,8 @@ void output(const std::string& text, bool error = false) {
 
 class Host {
     const std::vector<Statement>& script;
+    const std::filesystem::path entryPath;
+    const std::vector<std::string> scriptArguments;
     HWND window = nullptr;
     std::map<int, const Statement*> hotkeys;
     std::map<std::string, const Statement*> functions;
@@ -316,12 +319,30 @@ class Host {
                 if (command != "calc" && statement.expression.empty()) {
                     size_t first = command == "mousepos" ? 2 :
                         command == "let" || command == "call" || command == "winfind" || command == "winactive" ||
-                        command == "keystate" || command == "mousestate" || command == "clipread" || textCommand ? 1 : 0;
+                        command == "keystate" || command == "mousestate" || command == "clipread" || textCommand ||
+                        command == "argcount" || command == "arg" || command == "scriptpath" || command == "scriptdir" ||
+                        command == "workdir" || command == "envget" || command == "envexists" ? 1 : 0;
                     for (size_t i = first; i < args.size(); ++i)
                         args[i] = resolve(args[i], statement.argumentKinds[i], statement.line);
                 }
                 if (command == "let") assign(args[0], args[1]);
                 else if (textCommand) assign(args[0], evaluateText(command, args, statement.line));
+                else if (command == "argcount") assign(args[0], std::to_string(scriptArguments.size()));
+                else if (command == "arg") {
+                    auto index = integer(args[1], statement.line, 1, INT_MAX);
+                    if (static_cast<size_t>(index) > scriptArguments.size()) throw Error(statement.line, "Script argument index is out of range.");
+                    assign(args[0], scriptArguments[index - 1]);
+                } else if (command == "scriptpath") assign(args[0], utf8(entryPath.wstring()));
+                else if (command == "scriptdir") assign(args[0], utf8(entryPath.parent_path().wstring()));
+                else if (command == "workdir") assign(args[0], utf8(std::filesystem::current_path().wstring()));
+                else if (command == "setworkdir") {
+                    if (args[0].empty() || args[0].find('\0') != std::string::npos) throw Error(statement.line, "Working directory must be a nonempty path without NUL.");
+                    std::filesystem::current_path(std::filesystem::path(wide(args[0])));
+                } else if (command == "envget" || command == "envexists") {
+                    auto value = getEnvironment(args[1]);
+                    assign(args[0], command == "envget" ? value.value_or("") : value ? "true" : "false");
+                } else if (command == "envset") setEnvironment(args[0], args[1]);
+                else if (command == "envdelete") setEnvironment(args[0], std::nullopt);
                 else if (command == "calc") assign(args[0], arithmetic(args[1], statement.line, [&](const auto& name) { return read(name, statement.line); }));
                 else if (command == "print") output(args[0]);
                 else if (command == "exit") throw Flow::exit;
@@ -427,7 +448,8 @@ class Host {
     }
 
 public:
-    explicit Host(const std::vector<Statement>& source, bool launch, const std::filesystem::path& path) : script(source) {
+    explicit Host(const std::vector<Statement>& source, bool launch, const std::filesystem::path& path,
+        std::vector<std::string> arguments) : script(source), entryPath(path), scriptArguments(std::move(arguments)) {
         for (const auto& statement : script)
             if (statement.command == "function") functions.emplace(lower(statement.arguments[0]), &statement);
         WNDCLASSW type{};
@@ -495,17 +517,23 @@ public:
 
 int sendaMain(int argc, wchar_t** argv) {
     using namespace senda;
-    constexpr auto usage = "Usage: senda <file.senda> | --check <file.senda>";
-    bool launch = argc == 3 && std::wstring(argv[1]) == L"--launch";
+    constexpr auto usage = "Usage: senda [--] <file.senda> [arguments...] | --check <file.senda> | --launch <file.senda> [arguments...]";
+    bool launch = argc >= 2 && std::wstring(argv[1]) == L"--launch";
     try {
         if (argc == 2 && (std::wstring(argv[1]) == L"--help" || std::wstring(argv[1]) == L"-h")) { output(usage); return 0; }
-        if (argc < 2 || argc > 3) throw std::runtime_error(usage);
-        bool check = std::wstring(argv[1]) == L"--check";
-        if (check && argc != 3) throw std::runtime_error("Expected a script path after --check.");
-        if (!check && !launch && argc != 2) throw std::runtime_error(usage);
-        auto script = loadScript(std::filesystem::path(argv[(check || launch) ? 2 : 1]));
+        if (argc < 2) throw std::runtime_error(usage);
+        const std::wstring mode = argv[1];
+        bool check = mode == L"--check";
+        if (check && argc != 3) throw std::runtime_error("Expected exactly one script path after --check.");
+        const int fileIndex = (check || launch || mode == L"--") ? 2 : 1;
+        if (argc <= fileIndex) throw std::runtime_error("Expected a script path.");
+        if (fileIndex == 1 && mode.starts_with(L"--")) throw std::runtime_error(usage);
+        const auto path = std::filesystem::absolute(std::filesystem::path(argv[fileIndex])).lexically_normal();
+        auto script = loadScript(path);
         if (check) { output("Syntax OK"); return 0; }
-        return Host(script, launch, std::filesystem::path(argv[(check || launch) ? 2 : 1])).run();
+        std::vector<std::string> arguments;
+        for (int i = fileIndex + 1; i < argc; ++i) arguments.push_back(utf8(argv[i]));
+        return Host(script, launch, path, std::move(arguments)).run();
     } catch (const std::exception& error) {
         if (launch) {
             try { MessageBoxW(nullptr, wide(error.what()).c_str(), L"Senda script error", MB_OK | MB_ICONERROR); } catch (...) {}

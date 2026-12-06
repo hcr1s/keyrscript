@@ -293,6 +293,41 @@ std::string utf8(const std::wstring& value) {
     return result;
 }
 
+namespace {
+std::wstring environmentName(const std::string& name) {
+    auto converted = wide(name);
+    if (converted.empty() || converted.size() > 32767 || converted.find_first_of(std::wstring(L"=\0", 2)) != std::wstring::npos)
+        throw std::runtime_error("Environment name must contain 1 to 32767 UTF-16 code units, without '=' or NUL.");
+    return converted;
+}
+}
+
+std::optional<std::string> getEnvironment(const std::string& name) {
+    auto key = environmentName(name);
+    std::wstring buffer(32768, L'\0');
+    SetLastError(ERROR_SUCCESS);
+    auto size = GetEnvironmentVariableW(key.c_str(), buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (size == 0) {
+        auto error = GetLastError();
+        if (error == ERROR_ENVVAR_NOT_FOUND) return std::nullopt;
+        if (error != ERROR_SUCCESS) throw windowsError("Cannot read environment variable");
+    }
+    if (size >= buffer.size()) throw std::runtime_error("Environment value exceeds 32767 UTF-16 code units.");
+    buffer.resize(size);
+    return utf8(buffer);
+}
+
+void setEnvironment(const std::string& name, const std::optional<std::string>& value) {
+    auto key = environmentName(name);
+    auto converted = value ? wide(*value) : std::wstring{};
+    if (converted.size() > 32767 || converted.find(L'\0') != std::wstring::npos)
+        throw std::runtime_error("Environment value must contain at most 32767 UTF-16 code units, without NUL.");
+    if (!SetEnvironmentVariableW(key.c_str(), value ? converted.c_str() : nullptr)) {
+        if (!value && GetLastError() == ERROR_ENVVAR_NOT_FOUND) return;
+        throw windowsError("Cannot update environment variable");
+    }
+}
+
 uint16_t parseKey(const std::string& name, int line) {
     const std::string normalized = lower(std::string(trim(name)));
     for (const auto& [keyName, code] : keyNames) if (keyName == normalized && validKey(code)) return code;

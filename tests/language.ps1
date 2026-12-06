@@ -782,4 +782,28 @@ Assert-Error 'Math call nesting is bounded' "calc value $nested" -Check
 Assert-Error 'Condition math call nesting is bounded' "if $nested > 0 {`nprint(`"unreachable`")`n}" -Check
 $many = 'max(' + ((1..64) -join ',') + ')'
 Assert-Output '64 argument math call' "calc value $many`nprint(value)" '64'
+Assert-Output 'Runtime queries and environment reads use function locals' @'
+envset("SENDA_LANGUAGE_TEST_VALUE", "fixture")
+let value "outer"
+call probe
+print(value)
+envdelete("SENDA_LANGUAGE_TEST_VALUE")
+function probe {
+  argcount(value)
+  print(value)
+  envget(value, "SENDA_LANGUAGE_TEST_VALUE")
+  print(value)
+  scriptdir(value)
+  strlen(size,value)
+  if size <= 0 {
+    print(missing)
+  }
+}
+'@ "0`nfixture`nouter"
+foreach ($source in @('argcount("n")','arg("value",1)','arg(value)','scriptpath(true)','scriptdir("path")','workdir()','setworkdir()','envget("value","x")','envexists(false,"x")','envset("x")','envdelete()')) {
+    Assert-Error "Runtime context syntax: $source" $source -Check
+}
+foreach ($source in @('envget(value,"")','envexists(found,"a=b")','envset("a=b","x")','envdelete("")','setworkdir(missing)')) {
+    Assert-Error "Runtime context validation: $source" $source
+}
 Write-Output "Senda language checks passed ($script:passed cases)."

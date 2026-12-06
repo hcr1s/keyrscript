@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.5 - 2026-12-06
+
+- Accept script arguments through the CLI and GUI launcher; add `argcount` and `arg`, preserving Unicode, empty values, spaces, quotes, and option-looking text.
+- Add entry-script path/directory and working-directory queries, plus process-local directory changes.
+- Add named environment reads, existence checks, updates, and deletion with Unicode/size validation and process-local scope. Add isolated runtime and launcher tests and document failure behavior.
+
 ## 0.7.4 - 2026-12-06
 
 - Add built-in math functions directly inside arithmetic and conditions: absolute value, rounding, roots/powers, min/max, trigonometry, exponentials, and logarithms.

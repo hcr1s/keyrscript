@@ -2,7 +2,7 @@
 
 Senda is a small, free Windows automation language, distributed under the MIT license. It runs independently from the command line and uses its own syntax. The interpreter is written in C++20 and calls Windows APIs directly; users do not need .NET or another installed language runtime.
 
-**Version 0.7.4 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic with built-in math functions, Boolean conditions, functions with string return values, control flow, Unicode-aware text processing, reusable source files, and basic window targeting with cancellable waits. Conditions support grouped arithmetic, comparisons, and direct truth checks; see [conditions.senda](examples/conditions.senda). Senda accepts short modifier symbols inside hotkey strings while keeping its own statement and block syntax. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
+**Version 0.7.5 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic with built-in math functions, Boolean conditions, functions with string return values, control flow, Unicode-aware text processing, reusable source files, and basic window targeting with cancellable waits. Conditions support grouped arithmetic, comparisons, and direct truth checks; see [conditions.senda](examples/conditions.senda). Senda accepts short modifier symbols inside hotkey strings while keeping its own statement and block syntax. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
 
 ## Write and run a macro
 
@@ -30,11 +30,12 @@ You can still run or check scripts from PowerShell:
 ```powershell
 .\senda.exe examples/hello.senda
 .\senda.exe --check examples/hello.senda
+.\senda.exe examples/arguments.senda "Ada Lovelace"
 ```
 
 Scripts are UTF-8 text files. `.senda` is the suggested extension; the interpreter does not require a particular extension. Hotkey scripts keep running until `exit` or Ctrl+C. Scripts run with the permissions of the account launching them, so read scripts before running them.
 
-Each 0.7.4 executable is about **650 KiB** and needs no sidecar libraries. The command-line executable is roughly **95% smaller** than the previous managed build. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
+Each 0.7.5 executable is about **660 KiB** and needs no sidecar libraries. The command-line executable is roughly **95% smaller** than the previous managed build. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
 
 Bare names read variables; quoted text is literal. Use `f"Hello {name}"` only when inserting values into longer text. See [variables.senda](examples/variables.senda).
 
@@ -72,6 +73,7 @@ Run the automated checks:
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke.ps1 -Zig C:\tools\zig\zig.exe
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/language.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/source.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/runtime.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/control.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/windows.ps1
@@ -81,7 +83,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/mouse.ps1 -Zig C:\tool
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/state.ps1 -Zig C:\tools\zig\zig.exe
 ```
 
-The build, smoke, and native-test scripts also accept the compiler path through `SENDA_ZIG`; otherwise they look for `zig` on PATH. The smoke check rebuilds and runs an isolated copy of the executable. Language tests cover output and diagnostics; [source tests](tests/source.ps1) cover function results, included files, and source-loading failures. Control tests send a stop message to the interpreter's own window during a busy loop and sleep. Native memory checks exercise text conversion and clipboard buffer limits without opening the clipboard.
+The build, smoke, and native-test scripts also accept the compiler path through `SENDA_ZIG`; otherwise they look for `zig` on PATH. The smoke check rebuilds and runs an isolated copy of the executable. Language tests cover output and diagnostics; [source tests](tests/source.ps1) cover function results, included files, and source-loading failures. Runtime context tests cover script arguments, entry/working paths, and isolated process environment changes. Control tests send a stop message to the interpreter's own window during a busy loop and sleep. Native memory checks exercise text conversion and clipboard buffer limits without opening the clipboard.
 
 Window integration checks create a disposable offscreen window and may briefly activate it; they do not send keyboard/mouse input or open the clipboard. They cover selectors, visibility, waits, timeouts, and activation outcomes. See [window-hotkey.senda](examples/window-hotkey.senda) for a Notepad-targeted macro.
 

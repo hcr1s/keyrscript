@@ -4,7 +4,7 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $publish = Join-Path $root '..\tests\build'
-$archivePath = Join-Path $publish 'senda-0.7.4-windows-x64.zip'
+$archivePath = Join-Path $publish 'senda-0.7.5-windows-x64.zip'
 $exe = Join-Path $publish 'senda.exe'
 $launcher = Join-Path $publish 'senda-run.exe'
 if (-not (Test-Path -LiteralPath $exe) -or -not (Test-Path -LiteralPath $launcher)) { throw 'Build Senda before packaging.' }

@@ -1,0 +1,11 @@
+# Run: senda arguments.senda "Ada Lovelace"
+argcount(count)
+if count > 0 {
+  arg(name, 1)
+  print(f"Hello {name}!")
+}
+else {
+  print("Pass a name as the first script argument.")
+}
+scriptdir(folder)
+print(f"Script folder: {folder}")

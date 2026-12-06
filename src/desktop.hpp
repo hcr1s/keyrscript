@@ -9,6 +9,7 @@
 #include <windows.h>
 #include <cstdint>
 #include <set>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -36,4 +37,6 @@ void setClipboardText(HWND owner, const std::string& value);
 std::string getClipboardText(HWND owner);
 HGLOBAL allocateClipboardText(const std::wstring& value);
 std::wstring readClipboardText(HGLOBAL memory);
+std::optional<std::string> getEnvironment(const std::string& name);
+void setEnvironment(const std::string& name, const std::optional<std::string>& value);
 }

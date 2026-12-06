@@ -52,9 +52,9 @@ $script = Join-Path ([IO.Path]::GetTempPath()) ('senda-é-' + [guid]::NewGuid().
 $process = New-Object Diagnostics.Process
 $started = $false
 try {
-    [IO.File]::WriteAllText($script, "hotkey(`"^!F11`") {`n  exit()`n}`nprint(`"ready`")`n")
+    [IO.File]::WriteAllText($script, "hotkey(`"^!F11`") {`n  exit()`n}`narg(value,1)`nargcount(count)`nprint(f`"ready: {value}; count: {count}`")`n")
     $process.StartInfo.FileName = $exe
-    $process.StartInfo.Arguments = '--launch "' + $script + '"'
+    $process.StartInfo.Arguments = '--launch "' + $script + '" "launch value"'
     $process.StartInfo.UseShellExecute = $true
     $started = $process.Start()
     $window = [IntPtr]::Zero
@@ -77,7 +77,7 @@ try {
         $output = [SendaLauncherProbe]::Output($terminal)
         if ($output -notmatch 'ready') { Start-Sleep -Milliseconds 20 }
     }
-    if ($output -notmatch 'ready') { throw 'Terminal did not show script output.' }
+    if ($output -notmatch 'ready: launch value; count: 1') { throw 'Terminal did not show script argument output.' }
     if (-not [SendaLauncherProbe]::PostMessage($terminal, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)) { throw 'Close terminal command failed.' }
     for ($i = 0; $i -lt 100 -and [SendaLauncherProbe]::IsWindowVisible($terminal); $i++) { Start-Sleep -Milliseconds 20 }
     if ([SendaLauncherProbe]::IsWindowVisible($terminal) -or $process.HasExited) { throw 'Closing the terminal stopped the script.' }

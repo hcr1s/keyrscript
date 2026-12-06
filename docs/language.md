@@ -1,4 +1,4 @@
-# Senda language reference (0.7.4)
+# Senda language reference (0.7.5)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -23,6 +23,41 @@ Double-quoted strings support `\n`, `\t`, `\"`, and `\\`. `#` starts a comment o
 For mixed text, explicitly use a formatted string: `f"Hello {name}!"`. Fields contain a single variable name, not an expression. `{{` and `}}` produce literal braces. Formatting reads each variable in the current scope and never evaluates its contents as source or recursively formats it. Ordinary `"{name}"` stays literal. For example, `f"{{name}}={name}"` produces `{name}=Ada`. An unmatched brace or invalid field is a syntax error, including in an unused branch. Undefined fields fail only when evaluated. The lowercase `f` must touch the opening quote. Formatted strings work wherever a runtime string argument or condition value is accepted, including `return` and window selectors.
 
 Block headers end with `{`. Put the closing `}` on its own line. Block bodies cannot appear on the header line. `else {` belongs on a new line after the preceding `}`; blank lines and comments may appear between them.
+
+## Script arguments, paths, and environment
+
+Run `senda script.senda "two words" item` to pass arguments. Everything after the script path is data, including flags such as `--check`. Use `senda -- script.senda arguments...` to stop interpreter-option parsing before the path. `--check` still accepts exactly one script path and never executes it. For the GUI launcher use `senda-run.exe --launch script.senda arguments...`; double-clicked scripts ordinarily receive no arguments. Shell quoting determines what reaches Senda; quote arguments containing spaces using your shell's rules.
+
+| Command | Behavior |
+| --- | --- |
+| `argcount(count)` | Store the number of script arguments, excluding the executable and script path. |
+| `arg(value, index)` | Store an argument by its 1-based integer index. Empty arguments remain empty; a missing index is an error. |
+| `scriptpath(path)` | Store the absolute, lexically normalized entry-script path. |
+| `scriptdir(folder)` | Store its parent directory. |
+| `workdir(folder)` | Store the process's current working directory. |
+| `setworkdir(folder)` | Change this process's working directory to an existing directory. Relative paths resolve from its current working directory; empty/NUL-containing paths and inaccessible/nonexistent directories fail. |
+| `envget(value, name)` | Read a named environment variable from this process, returning empty text if absent. |
+| `envexists(found, name)` | Store `true` if the name exists, including an empty value, otherwise `false`. |
+| `envset(name, value)` | Set a process environment variable. An empty value is stored as empty text. |
+| `envdelete(name)` | Remove a process environment variable. Deleting an absent name is harmless. |
+
+Query destinations follow ordinary local/global scope. Inputs accept quoted text, bare variables, and formatted strings; argument contents are copied as data and are not expanded or interpreted. `arg` accepts indices from 1 through 2,147,483,647 and reports a source diagnostic when that argument does not exist. Scripts can use `argcount` before reading optional inputs.
+
+Script paths remain anchored to the entry file even inside included sources, functions, or after `setworkdir`. The path is not a guarantee of physical-file identity: filesystem links may have other names. The working directory is inherited at startup; Senda does not automatically change it to the script directory. Includes are loaded relative to their containing files before execution, so runtime directory changes do not redirect them. Working-directory changes affect the Senda process and relative runtime operations, not the invoking shell.
+
+Environment names are case insensitive on Windows, must be nonempty, and cannot contain `=` or NUL. Senda limits names and values to 32,767 UTF-16 code units; invalid Unicode and OS failures are errors. Values may be empty but cannot contain NUL. `envexists` distinguishes absence from empty text. Windows APIs [read the process environment](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-getenvironmentvariablew) and [update that process only](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-setenvironmentvariablew): these commands do not persist settings or change your shell, other running programs, or system/user environment settings. Later child processes can inherit the resulting environment, subject to their launch mechanism. Environment enumeration/expansion, persistent settings, and broader system information remain missing.
+
+```text
+argcount(count)
+if count > 0 {
+  arg(name, 1)
+  print(f"Hello {name}")
+}
+scriptdir(folder)
+setworkdir(folder)
+```
+
+See [arguments.senda](../examples/arguments.senda).
 
 ## Variables and arithmetic
 
@@ -383,4 +418,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.7.4 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.7.5 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
