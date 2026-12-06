@@ -968,4 +968,151 @@ Assert-Error 'Try finally does not swallow errors' "try {`nthrow(`"oops`")`n}`nf
 foreach ($source in @("try {`n}","catch problem {`n}","finally {`n}","try {`n}`ncatch {`n}","try {`n}`ncatch `"problem`" {`n}","try {`n}`ncatch false {`n}","try {`n}`nfinally extra {`n}","try {`n}`nfinally {`n}`ncatch problem {`n}","try {`n}`ncatch a {`n}`ncatch b {`n}","try {`n}`nfinally {`n}`nfinally {`n}","try {`n}`nprint(`"gap`")`ncatch a {`n}","try {`n}`ncatch a {`ncall missing`n}","try {`n}`nfinally {`ncall missing`n}","function f {`ntry {`n}`nfinally {`nreturn 1`n}`n}","repeat 1 {`ntry {`n}`nfinally {`nbreak`n}`n}","repeat 1 {`ntry {`n}`nfinally {`ncontinue`n}`n}",'throw()','throw("a","b")')) {
     Assert-Error "Structured error syntax: $source" $source -Check
 }
+Assert-Output 'One-shot timer keeps script alive and runs in local scope' @'
+let value "global"
+settimer("finish", -1)
+print("top")
+function finish {
+  print(value)
+  let value "local"
+  call inspect
+  print(value)
+  return "ignored"
+}
+function inspect {
+  print(value)
+}
+'@ "top`nglobal`nglobal`nlocal"
+Assert-Output 'Busy script defers timer and missed intervals coalesce' @'
+settimer("tick", 1)
+sleep(60)
+print("top finished")
+function tick {
+  print("one callback")
+  settimer("tick", 0)
+}
+'@ "top finished`none callback"
+Assert-Output 'Timer can cancel and reschedule itself as a one-shot' @'
+settimer("tick", 1)
+function tick {
+  print("tick")
+  settimer("tick", 0)
+  settimer("tick", -60000)
+  settimer("stop", -50)
+}
+function stop {
+  settimer("tick", 0)
+  print("stopped")
+}
+'@ "tick`nstopped"
+Assert-Output 'Dynamic timer name, cancellation before dispatch, and case-insensitive replacement' @'
+let name "finish"
+settimer(name,-1)
+settimer("FINISH",0)
+settimer(f"{name}",-1)
+print("top")
+function finish {
+  print("finish")
+}
+'@ "top`nfinish"
+Assert-Output 'Callbacks do not nest while another callback sleeps' @'
+settimer("first",-1)
+settimer("second",-20)
+function first {
+  print("first start")
+  sleep(80)
+  print("first end")
+}
+function second {
+  print("second")
+}
+'@ "first start`nfirst end`nsecond"
+Assert-Output 'Timer callback can handle failures and run cleanup' @'
+settimer("tick",-1)
+function tick {
+  try {
+    throw "fixture"
+  }
+  catch problem {
+    print("caught")
+  }
+  finally {
+    print("cleanup")
+  }
+}
+'@ "caught`ncleanup"
+Assert-Output 'Timer cancellation allows automatic script completion' @'
+settimer("tick",3600000)
+settimer("tick",0)
+settimer("tick",0)
+print("done")
+function tick {
+  print("unreachable")
+}
+'@ 'done'
+Assert-Output 'Exit from a callback stops outstanding timers' @'
+settimer("stop",-1)
+settimer("later",3600000)
+function stop {
+  print("exiting")
+  exit()
+}
+function later {
+  print("unreachable")
+}
+'@ 'exiting'
+Assert-Error 'Uncaught timer error terminates script' "settimer(`"fail`",-1)`nfunction fail {`nthrow(`"fixture failure`")`n}"
+foreach ($source in @('settimer()','settimer("missing",1)',"settimer(`"needsArg`",1)`nfunction needsArg value {`n}","settimer(`"tick`",1,2)`nfunction tick {`n}")) {
+    Assert-Error "Timer syntax validation: $source" $source -Check
+}
+foreach ($period in @('1.5','3600001','-3600001')) {
+    Assert-Error "Timer period validation: $period" "settimer(`"tick`",$period)`nfunction tick {`n}"
+}
+Assert-Output 'Dynamic invalid callback is catchable' @'
+let name "missing"
+try {
+  settimer(name, 1)
+}
+catch problem {
+  print("caught")
+}
+'@ 'caught'
+$timerLimit = New-Object Collections.Generic.List[string]
+for ($i = 1; $i -le 257; $i++) {
+    $timerLimit.Add("settimer(`"tick$i`",3600000)")
+    $timerLimit.Add("function tick$i {`n}")
+}
+Assert-Error 'Active timer limit is enforced' ($timerLimit -join "`n")
+$reuseTimers = New-Object Collections.Generic.List[string]
+for ($i = 1; $i -le 256; $i++) {
+    $reuseTimers.Add("settimer(`"tick$i`",3600000)")
+    $reuseTimers.Add("function tick$i {`n}")
+}
+$reuseTimers.Add("settimer(`"tick1`",0)`nsettimer(`"replacement`",3600000)`nprint(`"reused`")`nexit()`nfunction replacement {`n}")
+Assert-Output 'All 256 timer slots and reuse after cancellation' ($reuseTimers -join "`n") 'reused'
+Assert-Output 'Invalid timer update preserves existing schedule' @'
+settimer("tick",-1)
+try {
+  settimer("tick",1.5)
+}
+catch problem {
+  print("caught")
+}
+function tick {
+  print("still scheduled")
+}
+'@ "caught`nstill scheduled"
+$repeated = Invoke-Script 'Repeating timer fires more than once' @'
+settimer("tick", 1)
+settimer("stop", -1000)
+function tick {
+  print("tick")
+}
+function stop {
+  settimer("tick",0)
+  print("stopped")
+}
+'@
+if ($repeated.Code -ne 0 -or $repeated.Err -ne '' -or $repeated.Out -notmatch '^(tick\n){2,}stopped$') { throw "Repeating timer failed: $($repeated.Out) $($repeated.Err)" }
+$script:passed++
 Write-Output "Senda language checks passed ($script:passed cases)."

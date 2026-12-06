@@ -189,7 +189,7 @@ std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
         "winfind", "winactive", "winactivate", "winwait", "winwaitactive", "winwaitclose",
         "mousedown", "mouseup", "scroll", "scrollx", "moverel", "mousepos", "drag",
         "keystate", "mousestate", "keywait", "mousewait", "clipread", "clipwait",
-        "argcount", "arg", "scriptpath", "scriptdir", "workdir", "setworkdir", "envget", "envexists", "envset", "envdelete", "throw"
+        "argcount", "arg", "scriptpath", "scriptdir", "workdir", "setworkdir", "envget", "envexists", "envset", "envdelete", "throw", "settimer"
     };
     auto start = line.find_first_not_of(" \t\r");
     if (start == std::string_view::npos || !identifierStart(line[start])) return std::nullopt;
@@ -269,6 +269,10 @@ void validateCalls(const std::vector<Statement>& statements, const std::unordere
             auto function = functions.find(lower(statement.arguments[0]));
             if (function == functions.end()) throw Error(statement.line, "Unknown function.", statement.source);
             if (statement.arguments.size() != function->second->arguments.size()) throw Error(statement.line, "Wrong number of function arguments.", statement.source);
+        } else if (statement.command == "settimer" && statement.argumentKinds[0] == ArgumentKind::literal && statement.arguments[0].find("${") == std::string::npos) {
+            auto function = functions.find(lower(statement.arguments[0]));
+            if (function == functions.end() || function->second->arguments.size() != 1)
+                throw Error(statement.line, "Timer callback must name a function with no parameters.", statement.source);
         }
         validateCalls(statement.body, functions);
         validateCalls(statement.otherwise, functions);
@@ -438,7 +442,7 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         {"keystate", 2}, {"mousestate", 2}, {"keywait", 3}, {"mousewait", 3}, {"clipread", 1}, {"clipwait", 1},
         {"argcount", 1}, {"arg", 2}, {"scriptpath", 1}, {"scriptdir", 1}, {"workdir", 1}, {"setworkdir", 1},
         {"envget", 2}, {"envexists", 2}, {"envset", 2}, {"envdelete", 1},
-        {"try", 0}, {"catch", 1}, {"finally", 0}, {"throw", 1}
+        {"try", 0}, {"catch", 1}, {"finally", 0}, {"throw", 1}, {"settimer", 2}
     };
     std::vector<Statement> root;
     std::vector<Statement> frames;

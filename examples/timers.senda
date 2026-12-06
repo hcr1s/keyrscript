@@ -1,0 +1,13 @@
+# Repeat once per second; the second timer stops it after about five seconds.
+settimer("tick", 1000)
+settimer("finish", -5000)
+print("Timers started")
+
+function tick {
+  print("Tick")
+}
+
+function finish {
+  settimer("tick", 0)
+  print("Finished")
+}

@@ -1,4 +1,4 @@
-# Senda language reference (0.7.6)
+# Senda language reference (0.7.7)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -138,6 +138,38 @@ A `try` must have a `catch`, a `finally`, or both. Each block uses the existing 
 Only runtime errors can be caught. Syntax errors, invalid function calls discovered while loading, and source/include loading failures happen before execution. Error handling does not roll back earlier actions or restore clipboard/environment/window state automatically. Use explicit cleanup where appropriate. Catch values are currently strings; typed error objects, filtered/multiple catches, original-error rethrow, and unhandled-error callbacks remain missing.
 
 See [errors.senda](../examples/errors.senda) for a safe runnable example.
+
+## Timers
+
+`settimer(functionName, period)` schedules a top-level function with no parameters. The name is a quoted string, a variable containing a name, or a formatted string. Names are case insensitive. Period is a required integer in milliseconds from -3,600,000 through 3,600,000:
+
+- Positive: run repeatedly, with that delay between the end of one callback and the next due time.
+- Negative: run once after the absolute value of the delay.
+- Zero: cancel that function's timer. Canceling an inactive timer is harmless; the function must still exist and take no parameters.
+
+```text
+settimer("tick", 1000)
+settimer("finish", -5000)
+
+function tick {
+  print("Tick")
+}
+
+function finish {
+  settimer("tick", 0)
+  print("Finished")
+}
+```
+
+There is one timer per callback name, with at most 256 active timers. Setting an existing timer replaces its mode/period and resets its due time. It does not invoke the callback immediately. A one-shot is removed before invocation, so its function can schedule itself again. A repeating callback can cancel or replace its own timer; the scheduler preserves that update. Callback return values are ignored, and each invocation gets a fresh local scope with the same global-read rules as an ordinary function call.
+
+Timers are cooperative: callbacks run only when no top-level block, hotkey, or other callback is executing. They do not interrupt `sleep`, waits, functions, or loops in a busy script. An overdue timer runs once when the interpreter becomes idle; missed intervals do not create a backlog. At most one due callback is dispatched per message-pump pass. The earliest due timer is selected first; ties use case-insensitive callback-name order. Callbacks do not nest or run concurrently. Windows scheduling and the approximately 10 ms idle polling interval can delay execution, so these timers are not precise real-time scheduling.
+
+Active timers keep the script alive after top-level execution, including scripts with no hotkeys. Once no timers or hotkeys remain, it exits automatically. Exit, tray exit, and the stop hotkey can interrupt a running callback. Uncaught callback errors stop the script with the callback's file/line diagnostic; handle recoverable errors inside the callback using `try/catch`. A try block around `settimer` cannot catch a future callback error.
+
+Literal callback names and zero-parameter requirements are validated before execution, including across included sources. Dynamic names and period values are validated at runtime before changing the schedule. Priorities, automatic interruption of other script work, bound arguments, function objects, and callbacks for arbitrary Windows messages remain missing. The positive/negative/zero convention is familiar from [AutoHotkey SetTimer](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/SetTimer.htm); Senda's scheduling and callback representation differ.
+
+See [timers.senda](../examples/timers.senda).
 
 ## Text processing
 
@@ -419,7 +451,7 @@ See [window-hotkey.senda](../examples/window-hotkey.senda) for a hotkey that tar
 
 ## Hotkeys and stopping a script
 
-Hotkeys must be declared at the top level. All hotkeys are registered before top-level statements run. A registration failure, such as a shortcut already in use, stops execution with an error. Once top-level statements finish, scripts without hotkeys exit; scripts with hotkeys remain active.
+Hotkeys must be declared at the top level. All hotkeys are registered before top-level statements run. A registration failure, such as a shortcut already in use, stops execution with an error. Once top-level statements finish, scripts with hotkeys or active timers remain active; otherwise they exit.
 
 ```text
 hotkey("^!g") {
@@ -448,4 +480,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.7.6 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.7.7 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, arithmetic on either side of a condition comparison, and basic window queries/activation/waits. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, broader window management, control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

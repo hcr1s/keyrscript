@@ -133,6 +133,18 @@ try {
     $main = Write-Fixture 'finally-call/main.senda' "print `"unreachable`"`ninclude helper.senda"
     Assert-SourceError 'Finally calls are validated before execution' $main '(?s)helper\.senda.*[Ll]ine 4:'
 
+    [void](Write-Fixture 'timer/helper.senda' "function tick {`nprint(`"included timer`")`n}")
+    $main = Write-Fixture 'timer/main.senda' "settimer(`"tick`",-1)`ninclude helper.senda"
+    Assert-SourceOutput 'Timer resolves callback in included source' $main 'included timer'
+
+    [void](Write-Fixture 'timer-error/helper.senda' "function tick {`nthrow(`"fixture timer failure`")`n}")
+    $main = Write-Fixture 'timer-error/main.senda' "settimer(`"tick`",-1)`ninclude helper.senda"
+    Assert-SourceError 'Timer errors preserve callback source location' $main '(?s)helper\.senda.*[Ll]ine 2:'
+
+    [void](Write-Fixture 'timer-invalid/helper.senda' "# comment`nsettimer(`"missing`",1)")
+    $main = Write-Fixture 'timer-invalid/main.senda' "print `"unreachable`"`ninclude helper.senda"
+    Assert-SourceError 'Invalid literal timer callback fails before execution' $main '(?s)helper\.senda.*[Ll]ine 2:'
+
     $main = Write-Fixture 'invalid-utf8/main.senda' "print `"unreachable`"`ninclude invalid.senda"
     $invalid = Write-Fixture 'invalid-utf8/invalid.senda' ''
     [IO.File]::WriteAllBytes($invalid, [byte[]]@(0xC0, 0xAF))

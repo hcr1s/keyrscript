@@ -27,7 +27,9 @@ $exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\tests\build\senda.
 foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000', 'winwait("id:0", 3600000)', 'winwaitactive("id:0", 3600000)',
 "try {`nwhile true {`n}`n}`ncatch problem {`nprint(`"unreachable`")`n}`nfinally {`nprint(`"unreachable`")`n}",
 "try {`nthrow(`"fixture`")`n}`ncatch problem {`nwhile true {`n}`n}`nfinally {`nprint(`"unreachable`")`n}",
-"try {`n}`nfinally {`nwhile true {`n}`n}", @'
+"try {`n}`nfinally {`nwhile true {`n}`n}",
+"settimer(`"tick`",3600000)`nfunction tick {`n}",
+"settimer(`"tick`",-1)`nfunction tick {`nprint(`"timer ready`")`nwhile true {`n}`n}", @'
 call outer -> result
 print "should not reach capture"
 function outer {
@@ -55,6 +57,10 @@ function inner {
         $ready = $process.StandardOutput.ReadLineAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         if (-not $ready.Wait(5000) -or $ready.Result -ne 'ready') { throw 'Script did not register the stop hotkey and start.' }
+        if ($body.Contains('timer ready')) {
+            $timerReady = $process.StandardOutput.ReadLineAsync()
+            if (-not $timerReady.Wait(5000) -or $timerReady.Result -ne 'timer ready') { throw 'Timer callback did not start.' }
+        }
         $remaining = $process.StandardOutput.ReadToEndAsync()
         $window = [ScriptControlProbe]::Find($process.Id)
         if ($window -eq [IntPtr]::Zero) { throw 'Script message window was not found.' }
@@ -68,4 +74,4 @@ function inner {
         Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
     }
 }
-Write-Output 'Senda stop-message checks passed (busy loop, sleep, window waits, and nested captured function).'
+Write-Output 'Senda stop-message checks passed (busy loops, waits, nested functions, error handlers/cleanup, and timer callbacks).'

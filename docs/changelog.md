@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.7 - 2026-12-06
+
+- Add `settimer` for repeating, one-shot, reset, and cancel operations on zero-parameter functions, using positive/negative/zero intervals.
+- Keep timer-only scripts alive; dispatch callbacks cooperatively while idle, coalesce overdue intervals, and preserve callback changes to their own schedules.
+- Reuse ordinary function invocation and scope handling. Document timing/interruption limits and test callback errors, cancellation, rescheduling, included functions, and active timer limits.
+
 ## 0.7.6 - 2026-12-06
 
 - Add `try`, `catch name`, `finally`, and `throw` for runtime error recovery, preserving original file/line diagnostics across functions and included files.

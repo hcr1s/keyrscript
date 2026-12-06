@@ -160,6 +160,9 @@ class Host {
     HWND window = nullptr;
     std::map<int, const Statement*> hotkeys;
     std::map<std::string, const Statement*> functions;
+    struct Timer { const Statement* function; int period; ULONGLONG due; uint64_t generation; };
+    std::map<std::string, Timer> timers;
+    uint64_t timerGeneration = 0;
     std::map<std::string, std::string> globals;
     std::vector<std::map<std::string, std::string>> locals;
     std::set<uint16_t> held;
@@ -196,6 +199,34 @@ class Host {
             }
             if (interrupted.load()) throw Flow::exit;
         }
+        if (!busy) dispatchTimer();
+    }
+
+    void setTimer(const std::string& name, int period, int line) {
+        const auto key = lower(name);
+        auto function = functions.find(key);
+        if (function == functions.end() || function->second->arguments.size() != 1)
+            throw Error(line, "Timer callback must name a function with no parameters.");
+        if (period == 0) { timers.erase(key); return; }
+        if (!timers.contains(key) && timers.size() >= 256) throw Error(line, "At most 256 timers may be active.");
+        timers.insert_or_assign(key, Timer{function->second, period, GetTickCount64() + static_cast<unsigned>(period < 0 ? -period : period), ++timerGeneration});
+    }
+
+    void dispatchTimer() {
+        auto selected = timers.end();
+        const auto now = GetTickCount64();
+        for (auto timer = timers.begin(); timer != timers.end(); ++timer)
+            if (timer->second.due <= now && (selected == timers.end() || timer->second.due < selected->second.due)) selected = timer;
+        if (selected == timers.end()) return;
+        const auto name = selected->first;
+        const auto timer = selected->second;
+        if (timer.period < 0) timers.erase(selected);
+        busy = true;
+        struct ResetBusy { bool& busy; ~ResetBusy() { busy = false; } } reset{busy};
+        invoke(*timer.function, {name}, timer.function->line);
+        auto current = timers.find(name);
+        if (timer.period > 0 && current != timers.end() && current->second.generation == timer.generation)
+            current->second.due = GetTickCount64() + static_cast<unsigned>(timer.period);
     }
 
     void checkpoint() {
@@ -309,6 +340,17 @@ class Host {
         return true;
     }
 
+    std::string invoke(const Statement& function, const std::vector<std::string>& arguments, int line) {
+        if (locals.size() >= 64) throw Error(line, "Function call depth cannot exceed 64.");
+        std::map<std::string, std::string> scope;
+        for (size_t i = 1; i < arguments.size(); ++i) scope.emplace(lower(function.arguments[i]), arguments[i]);
+        locals.push_back(std::move(scope));
+        struct PopScope { decltype(locals)& stack; ~PopScope() { stack.pop_back(); } } pop{locals};
+        try { execute(function.body); }
+        catch (Return& returned) { return std::move(returned.value); }
+        return {};
+    }
+
     void executeTry(const Statement& statement) {
         std::exception_ptr pending;
         try {
@@ -347,6 +389,7 @@ class Host {
                 if (command == "let") assign(args[0], args[1]);
                 else if (command == "try") executeTry(statement);
                 else if (command == "throw") throw Error(statement.line, args[0], statement.source);
+                else if (command == "settimer") setTimer(args[0], integer(args[1], statement.line, -3600000, 3600000), statement.line);
                 else if (textCommand) assign(args[0], evaluateText(command, args, statement.line));
                 else if (command == "argcount") assign(args[0], std::to_string(scriptArguments.size()));
                 else if (command == "arg") {
@@ -445,20 +488,8 @@ class Host {
                     if (compare(statement)) execute(statement.body);
                     else if (statement.hasOtherwise) execute(statement.otherwise);
                 } else if (command == "call") {
-                    if (locals.size() >= 64) throw Error(statement.line, "Function call depth cannot exceed 64.");
                     const auto& function = *functions.at(lower(args[0]));
-                    std::map<std::string, std::string> scope;
-                    for (size_t i = 1; i < args.size(); ++i) scope.emplace(lower(function.arguments[i]), args[i]);
-                    std::string result;
-                    {
-                        locals.push_back(std::move(scope));
-                        struct PopScope {
-                            decltype(locals)& stack;
-                            ~PopScope() { stack.pop_back(); }
-                        } pop{locals};
-                        try { execute(function.body); }
-                        catch (Return& returned) { result = std::move(returned.value); }
-                    }
+                    auto result = invoke(function, args, statement.line);
                     if (!statement.destination.empty()) assign(statement.destination, std::move(result));
                 }
             } catch (const Error& error) {
@@ -526,7 +557,7 @@ public:
             }
             execute(script);
             busy = false;
-            while (!hotkeys.empty()) wait(10);
+            while (!hotkeys.empty() || !timers.empty()) wait(10);
         } catch (Flow flow) {
             if (flow != Flow::exit) throw std::runtime_error("Unexpected control flow.");
         }
