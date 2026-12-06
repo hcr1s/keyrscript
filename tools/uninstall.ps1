@@ -17,4 +17,6 @@ if (Test-Path -LiteralPath $progId) { Remove-Item -LiteralPath $progId -Recurse 
 if (Test-Path -LiteralPath $state) { Remove-Item -LiteralPath $state -Recurse -Force }
 $installed = Join-Path $env:LOCALAPPDATA 'Senda\senda.exe'
 if (Test-Path -LiteralPath $installed) { Remove-Item -LiteralPath $installed -Force }
+$launcher = Join-Path $env:LOCALAPPDATA 'Senda\senda-run.exe'
+if (Test-Path -LiteralPath $launcher) { Remove-Item -LiteralPath $launcher -Force }
 Write-Output 'Removed Senda file association and installed executable.'

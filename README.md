@@ -2,13 +2,13 @@
 
 Senda is a small, free Windows automation language, distributed under the MIT license. It runs independently from the command line and uses its own syntax. The interpreter is written in C++20 and calls Windows APIs directly; users do not need .NET or another installed language runtime.
 
-**Version 0.6.1 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, functions with string return values, control flow, and reusable source files. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
+**Version 0.6.2 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, functions with string return values, control flow, and reusable source files. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
 
 ## Write and run a macro
 
 Download the Windows x64 archive from [the releases page](https://github.com/hcr1s/senda/releases), extract it, and double-click **Install Senda.cmd** once. It installs the file association for your Windows account.
 
-Create `my-macro.senda` in a text editor, then double-click it to run. The script below stays active until Ctrl+Alt+Q is pressed. Ctrl+Alt+G types a greeting into the focused application:
+Create `my-macro.senda` in a text editor, then double-click it to run without a console window. A Senda icon appears in the notification area; right-click it and choose **Exit Senda** to stop the script. The script below stays active until Ctrl+Alt+Q is pressed. Ctrl+Alt+G types a greeting into the focused application:
 
 ```text
 hotkey Ctrl+Alt+G {
@@ -32,7 +32,7 @@ You can still run or check scripts from PowerShell:
 
 Scripts are UTF-8 text files. `.senda` is the suggested extension; the interpreter does not require a particular extension. Hotkey scripts keep running until `exit` or Ctrl+C. Scripts run with the permissions of the account launching them, so read scripts before running them.
 
-The 0.6.1 executable is about **573 KiB**, roughly **95% smaller** than the previous managed build. It needs no sidecar libraries. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
+Each 0.6.2 executable is under **600 KiB** and needs no sidecar libraries. The command-line executable is roughly **95% smaller** than the previous managed build. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
 
 ```text
 call greet "Ada" -> message

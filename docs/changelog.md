@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.6.2] - 2026-12-06
+
+- Added `senda-run.exe`, a GUI subsystem launcher for double-clicked scripts. It creates no console window and adds a notification-area icon with an Exit menu while running.
+- Updated the per-user file association to use the GUI launcher; `senda.exe` remains available for terminal use and `--check`.
+
 ## [v0.6.1] - 2026-12-06
 
 - Added a per-user Windows `.senda` file association installer and uninstaller so scripts can be run by double-clicking. The installer copies the runtime to a stable location and adds an Edit action for Notepad. The release includes one-click setup commands.

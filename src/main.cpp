@@ -21,9 +21,31 @@ BOOL WINAPI consoleControl(DWORD event) {
 }
 enum class Flow { exit, breaking, continuing };
 struct Return { std::string value; };
+constexpr UINT trayMessage = WM_APP + 1;
+
+LRESULT CALLBACK messageWindow(HWND window, UINT message, WPARAM wparam, LPARAM lparam) {
+    if (message == trayMessage && wparam == 1 && (lparam == WM_RBUTTONUP || lparam == WM_CONTEXTMENU)) {
+        HMENU menu = CreatePopupMenu();
+        if (menu) {
+            AppendMenuW(menu, MF_STRING, 1, L"Exit Senda");
+            POINT cursor{};
+            GetCursorPos(&cursor);
+            SetForegroundWindow(window);
+            if (TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, cursor.x, cursor.y, 0, window, nullptr) == 1)
+                PostQuitMessage(0);
+            DestroyMenu(menu);
+        }
+        return 0;
+    }
+    return DefWindowProcW(window, message, wparam, lparam);
+}
 
 void output(const std::string& text, bool error = false) {
     HANDLE handle = GetStdHandle(error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+    if (!handle || handle == INVALID_HANDLE_VALUE) {
+        try { auto value = wide(text + "\n"); OutputDebugStringW(value.c_str()); } catch (...) {}
+        return;
+    }
     DWORD mode = 0;
     if (GetConsoleMode(handle, &mode)) {
         auto value = wide(text + "\n");
@@ -62,6 +84,7 @@ class Host {
     std::map<std::string, std::string> globals;
     std::vector<std::map<std::string, std::string>> locals;
     std::set<uint16_t> held;
+    NOTIFYICONDATAW tray{};
     bool busy = true;
     unsigned steps = 0;
 
@@ -237,13 +260,33 @@ class Host {
     }
 
 public:
-    explicit Host(const std::vector<Statement>& source) : script(source) {
+    explicit Host(const std::vector<Statement>& source, bool launch) : script(source) {
         for (const auto& statement : script)
             if (statement.command == "function") functions.emplace(lower(statement.arguments[0]), &statement);
-        window = CreateWindowExW(0, L"STATIC", L"Senda", 0, 0, 0, 0, 0, nullptr, nullptr, GetModuleHandleW(nullptr), nullptr);
+        WNDCLASSW type{};
+        type.lpfnWndProc = messageWindow;
+        type.hInstance = GetModuleHandleW(nullptr);
+        type.lpszClassName = L"SendaMessageWindow";
+        if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS)
+            throw std::runtime_error("Cannot register Windows message window.");
+        window = CreateWindowExW(0, type.lpszClassName, L"Senda", 0, 0, 0, 0, 0, nullptr, nullptr, type.hInstance, nullptr);
         if (!window) throw std::runtime_error("Cannot create Windows message window.");
+        if (launch) {
+            tray.cbSize = sizeof(tray);
+            tray.hWnd = window;
+            tray.uID = 1;
+            tray.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+            tray.uCallbackMessage = trayMessage;
+            tray.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+            wcscpy_s(tray.szTip, L"Senda script running");
+            if (!Shell_NotifyIconW(NIM_ADD, &tray)) {
+                DestroyWindow(window);
+                throw std::runtime_error("Cannot create Senda tray icon.");
+            }
+        }
     }
     ~Host() {
+        if (tray.cbSize) Shell_NotifyIconW(NIM_DELETE, &tray);
         for (const auto& [id, statement] : hotkeys) UnregisterHotKey(window, id);
         for (auto key : held) try { sendKey(key, false); } catch (...) {}
         DestroyWindow(window);
@@ -276,7 +319,7 @@ public:
 }
 }
 
-int wmain(int argc, wchar_t** argv) {
+int sendaMain(int argc, wchar_t** argv) {
     using namespace senda;
     constexpr auto usage = "Usage: senda <file.senda> | --check <file.senda>";
     bool launch = argc == 3 && std::wstring(argv[1]) == L"--launch";
@@ -288,7 +331,7 @@ int wmain(int argc, wchar_t** argv) {
         if (!check && !launch && argc != 2) throw std::runtime_error(usage);
         auto script = loadScript(std::filesystem::path(argv[(check || launch) ? 2 : 1]));
         if (check) { output("Syntax OK"); return 0; }
-        return Host(script).run();
+        return Host(script, launch).run();
     } catch (const std::exception& error) {
         if (launch) {
             try { MessageBoxW(nullptr, wide(error.what()).c_str(), L"Senda script error", MB_OK | MB_ICONERROR); } catch (...) {}
@@ -296,3 +339,16 @@ int wmain(int argc, wchar_t** argv) {
         return 1;
     }
 }
+
+#ifdef SENDA_GUI
+int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    int count = 0;
+    wchar_t** args = CommandLineToArgvW(GetCommandLineW(), &count);
+    if (!args) return 1;
+    int result = sendaMain(count, args);
+    LocalFree(args);
+    return result;
+}
+#else
+int wmain(int argc, wchar_t** argv) { return sendaMain(argc, argv); }
+#endif

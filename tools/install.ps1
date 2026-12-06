@@ -7,6 +7,10 @@ $folder = Join-Path $env:LOCALAPPDATA 'Senda'
 [void][IO.Directory]::CreateDirectory($folder)
 $installed = Join-Path $folder 'senda.exe'
 Copy-Item -LiteralPath $source -Destination $installed -Force
+$launcherSource = if (Test-Path -LiteralPath (Join-Path $root 'senda-run.exe')) { Join-Path $root 'senda-run.exe' } else { Join-Path $root '..\tests\build\senda-run.exe' }
+if (-not (Test-Path -LiteralPath $launcherSource)) { throw 'senda-run.exe is required for double-click scripts.' }
+$launcher = Join-Path $folder 'senda-run.exe'
+Copy-Item -LiteralPath $launcherSource -Destination $launcher -Force
 $classes = 'HKCU:\Software\Classes'
 $extension = Join-Path $classes '.senda'
 $progId = Join-Path $classes 'Senda.Script'
@@ -24,7 +28,7 @@ Set-Item -LiteralPath $progId -Value 'Senda script'
 Set-Item -LiteralPath (Join-Path $progId 'DefaultIcon') -Value ('"' + $installed + '",0')
 $command = Join-Path $progId 'shell\open\command'
 [void](New-Item -Path $command -Force)
-Set-Item -LiteralPath $command -Value ('"' + $installed + '" --launch "%1"')
+Set-Item -LiteralPath $command -Value ('"' + $launcher + '" --launch "%1"')
 $edit = Join-Path $progId 'shell\edit\command'
 [void](New-Item -Path $edit -Force)
 Set-Item -LiteralPath $edit -Value 'notepad.exe "%1"'
