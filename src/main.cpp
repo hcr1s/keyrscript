@@ -279,17 +279,20 @@ public:
 int wmain(int argc, wchar_t** argv) {
     using namespace senda;
     constexpr auto usage = "Usage: senda <file.senda> | --check <file.senda>";
+    bool launch = argc == 3 && std::wstring(argv[1]) == L"--launch";
     try {
         if (argc == 2 && (std::wstring(argv[1]) == L"--help" || std::wstring(argv[1]) == L"-h")) { output(usage); return 0; }
         if (argc < 2 || argc > 3) throw std::runtime_error(usage);
         bool check = std::wstring(argv[1]) == L"--check";
         if (check && argc != 3) throw std::runtime_error("Expected a script path after --check.");
-        if (!check && argc != 2) throw std::runtime_error(usage);
-        auto script = loadScript(std::filesystem::path(argv[check ? 2 : 1]));
+        if (!check && !launch && argc != 2) throw std::runtime_error(usage);
+        auto script = loadScript(std::filesystem::path(argv[(check || launch) ? 2 : 1]));
         if (check) { output("Syntax OK"); return 0; }
         return Host(script).run();
     } catch (const std::exception& error) {
-        try { output(error.what(), true); } catch (...) {}
+        if (launch) {
+            try { MessageBoxW(nullptr, wide(error.what()).c_str(), L"Senda script error", MB_OK | MB_ICONERROR); } catch (...) {}
+        } else try { output(error.what(), true); } catch (...) {}
         return 1;
     }
 }

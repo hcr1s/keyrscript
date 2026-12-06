@@ -2,11 +2,28 @@
 
 Senda is a small, free Windows automation language, distributed under the MIT license. It runs independently from the command line and uses its own syntax. The interpreter is written in C++20 and calls Windows APIs directly; users do not need .NET or another installed language runtime.
 
-**Version 0.6.0 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, functions with string return values, control flow, and reusable source files. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
+**Version 0.6.1 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, functions with string return values, control flow, and reusable source files. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
 
-## Run a script
+## Write and run a macro
 
-Download the Windows x64 archive from [the releases page](https://github.com/hcr1s/senda/releases), extract it, then run `senda.exe` on Windows 10 or later:
+Download the Windows x64 archive from [the releases page](https://github.com/hcr1s/senda/releases), extract it, and double-click **Install Senda.cmd** once. It installs the file association for your Windows account.
+
+Create `my-macro.senda` in a text editor, then double-click it to run. The script below stays active until Ctrl+Alt+Q is pressed. Ctrl+Alt+G types a greeting into the focused application:
+
+```text
+hotkey Ctrl+Alt+G {
+  send "Hello from Senda!"
+  key Enter
+}
+
+hotkey Ctrl+Alt+Q {
+  exit
+}
+```
+
+Right-click a `.senda` file and choose **Edit** to open it in Notepad. To remove the association and installed executable, double-click **Uninstall Senda.cmd**. If Windows has another app chosen for `.senda`, use **Open with → Choose another app** and select Senda once.
+
+You can still run or check scripts from PowerShell:
 
 ```powershell
 .\senda.exe examples/hello.senda
@@ -15,7 +32,7 @@ Download the Windows x64 archive from [the releases page](https://github.com/hcr
 
 Scripts are UTF-8 text files. `.senda` is the suggested extension; the interpreter does not require a particular extension. Hotkey scripts keep running until `exit` or Ctrl+C. Scripts run with the permissions of the account launching them, so read scripts before running them.
 
-The 0.6.0 executable is **586,752 bytes (573 KiB)**, about **95% smaller** than the previous 11,301,654-byte managed build. It needs no installer or sidecar libraries. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt). Only the executable is needed to run scripts; the archive also includes examples, documentation, and license notices.
+The 0.6.1 executable is about **573 KiB**, roughly **95% smaller** than the previous managed build. It needs no sidecar libraries. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
 
 ```text
 call greet "Ada" -> message

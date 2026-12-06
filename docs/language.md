@@ -1,6 +1,6 @@
-# Senda language reference (0.6.0)
+# Senda language reference (0.6.1)
 
-Senda runs UTF-8 `.senda` files on Windows. Run `senda script.senda` to execute a script or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
+Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it; script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
 ## Statements, strings, and comments
 

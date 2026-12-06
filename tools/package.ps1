@@ -4,12 +4,12 @@ Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $publish = Join-Path $root 'publish'
-$archivePath = Join-Path $publish 'senda-0.6.0-windows-x64.zip'
+$archivePath = Join-Path $publish 'senda-0.6.1-windows-x64.zip'
 $exe = Join-Path $publish 'senda.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Build Senda before packaging.' }
 $files = @{ 'senda.exe' = $exe }
-foreach ($name in @('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md')) { $files[$name] = Join-Path $root $name }
-foreach ($directory in @('docs', 'examples', 'licenses')) {
+foreach ($name in @('README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'Install Senda.cmd', 'Uninstall Senda.cmd')) { $files[$name] = Join-Path $root $name }
+foreach ($directory in @('docs', 'examples', 'licenses', 'tools')) {
     foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root $directory) -File) {
         $files[$directory + '/' + $file.Name] = $file.FullName
     }

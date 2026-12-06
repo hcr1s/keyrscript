@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.6.1] - 2026-12-06
+
+- Added a per-user Windows `.senda` file association installer and uninstaller so scripts can be run by double-clicking. The installer copies the runtime to a stable location and adds an Edit action for Notepad. The release includes one-click setup commands.
+- Added `--launch` for file association launches, displaying script failures in a Windows dialog.
+- Updated the getting-started guide around a hotkey macro and included the installer scripts in release archives.
+
 ## [v0.6.0] - 2026-12-06
 
 - Added string function results through `return value` and `call function arguments ... -> destination`. Results are assigned in the caller's scope; bare returns and fallthrough produce an empty string.
