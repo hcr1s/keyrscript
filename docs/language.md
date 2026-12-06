@@ -1,4 +1,4 @@
-# Senda language reference (0.5.0)
+# Senda language reference (0.6.0)
 
 Senda runs UTF-8 `.senda` files on Windows. Run `senda script.senda` to execute a script or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -31,7 +31,7 @@ print "Total: ${total}"
 
 Arithmetic uses finite IEEE 754 double values, so decimal results may include rounding error. Variables used in arithmetic must contain numbers. Division or remainder by zero, nonnumeric operands, and nonfinite results are runtime errors. `--check` validates expression syntax without reading variables or calculating: `calc value 1 / 0` passes syntax checking and fails when executed.
 
-Assignments outside functions, including inside hotkey and loop blocks, update globals. Each function call has its own local variables. Within a function, `let` and `calc` always write locally, even when a global has the same name. Reads first use that function's locals, then globals. A function cannot read its caller's locals or change globals directly. Blocks within a function share that call's local scope.
+Assignments outside functions, including inside hotkey and loop blocks, update globals. Each function call has its own local variables. Within a function, `let` and `calc` always write locally, even when a global has the same name. Reads first use that function's locals, then globals. A function cannot read its caller's locals or change globals directly. Blocks within a function share that call's local scope. A captured function result is assigned in the caller's scope: local when the caller is a function, global otherwise.
 
 ## Conditions and loops
 
@@ -61,7 +61,23 @@ else {
 
 Define a function at the top level using `function name parameter ... {` and invoke it with `call name argument ...`. Definitions can appear before or after their calls. Function names must be unique, parameter names must be unique within a function, and each call must supply exactly the declared number of arguments.
 
-Arguments are strings, with substitutions evaluated in the caller's scope before the callee receives them. Calls can appear inside functions, loops, conditions, and hotkeys. Functions may call themselves. `return` ends the current function immediately, including from inside its nested loops. Reaching the closing brace also returns. Functions do not return values in this version, and `return` takes no argument.
+Arguments are strings, with substitutions evaluated in the caller's scope before the callee receives them. Calls can appear inside functions, loops, conditions, and hotkeys. Functions may call themselves.
+
+`return` ends the current function immediately, including from inside its nested loops. It accepts zero or one string argument. `return "Hello ${name}"` returns a substituted string; bare `return` and reaching the closing brace return the empty string. Return arguments do not evaluate arithmetic: calculate a value first, then use `return ${result}`. `return` is valid only inside a function.
+
+Use `call function arguments ... -> destination` to capture a returned string. The destination must be a variable name, not a substitution. It is created or replaced in the caller's scope after the callee returns. A call without `-> destination` discards the result. The destination is not passed as a function argument.
+
+Only an unquoted, standalone `->` token in a call marks the result destination. Quote `"->"` to pass those characters as an ordinary argument. For example, `call echo "->" -> symbol` passes one argument and captures the result in `symbol`.
+
+```text
+call double 21 -> answer
+print "Answer: ${answer}"
+
+function double value {
+  calc result value * 2
+  return ${result}
+}
+```
 
 This example makes no changes to the desktop and prints `Item 1: 2`, `Item 3: 6`, and `Finished` on separate lines:
 
@@ -86,6 +102,32 @@ function report limit {
   return
 }
 ```
+
+## Including source files
+
+`include "relative/path.senda"` loads another script file into the same program. It is allowed only at the top level and takes one literal, nonempty path. Paths cannot contain NUL or `${...}` substitutions. A relative path is resolved from the directory of the file containing the `include`, not the process's current working directory. Forward slashes avoid escaping Windows backslashes inside quoted paths.
+
+Each physical file is included only once, using its canonical identity; repeating an include does not repeat its top-level statements. An include that reaches a file still being loaded is a cycle and is rejected. Included files share the program's global variables and function definitions; inclusion does not create a module namespace or private scope. Top-level statements are inserted where the include appears. Functions can be called before their definition, including a definition in a later included file.
+
+`main.senda`:
+
+```text
+call greeting "Ada" -> message
+print "${message}"
+include "greetings.senda"
+```
+
+`greetings.senda`:
+
+```text
+function greeting name {
+  return "Hello ${name}"
+}
+```
+
+The entire source set is loaded and validated before any top-level statement executes. Sources must be regular files. Missing files, invalid UTF-8, include cycles, and duplicate function names therefore fail before the program prints output or performs automation. Diagnostics have the form `C:\path\file.senda: Line N: message`; a missing include is reported at its include statement. `--check` loads and validates the same source set without running it. Loading is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total source bytes.
+
+See [include-demo.senda](../examples/include-demo.senda) and [greetings.senda](../examples/greetings.senda) for a runnable two-file example.
 
 ## Automation and output commands
 
@@ -128,11 +170,12 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 
 ## Validation and limits
 
-`--check` validates statement syntax, block placement, arithmetic grammar, literal keys, function definitions and calls, argument counts, and valid placement of `return`, `break`, and `continue`. It does not execute a script, resolve runtime variable values, check whether a hotkey is available, or verify desktop access. Parse and runtime script diagnostics identify the source line.
+`--check` loads the entry file and its included source files, then validates statement syntax, block placement, arithmetic grammar, literal keys, function definitions and calls, result destinations, argument counts, and valid placement of `return`, `break`, and `continue`. It does not execute a script, resolve runtime variable values, check whether a hotkey is available, or verify desktop access. Parse and runtime script diagnostics identify the source file and line.
 
 - Block nesting is limited to 64 levels.
 - Active function calls are limited to 64 levels, including recursive calls.
 - Nested parentheses and unary operators in arithmetic are limited to 64 levels.
+- Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.5.0 has string variables and numeric arithmetic conversion, but no typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, function return values, module imports, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey syntax.
+Version 0.6.0 has string variables, numeric arithmetic conversion, string-returning functions, and source inclusion. It does not yet have a typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey syntax.

@@ -221,4 +221,94 @@ calc result value * 2
 print "${result}"
 '@ '3'
 
+Assert-Output 'Captured return uses caller arguments before assignment' @'
+let result "before"
+call identity "${result}" -> result
+print "${result}"
+function identity value {
+  return "${value}:after"
+}
+'@ 'before:after'
+
+Assert-Output 'Nested return capture stays in caller local scope' @'
+let result "global"
+call outer "Ada" -> greeting
+print "${greeting}:${result}"
+function outer name {
+  call inner "${name}" -> result
+  return "${result}"
+}
+function inner name {
+  return "Hello ${name}"
+}
+'@ 'Hello Ada:global'
+
+Assert-Output 'Recursive results unwind through local scopes' @'
+call factorial 5 -> answer
+print "${answer}"
+function factorial n {
+  if ${n} <= 1 {
+    return 1
+  }
+  calc previous n - 1
+  call factorial "${previous}" -> subtotal
+  calc result n * subtotal
+  return "${result}"
+}
+'@ '120'
+
+Assert-Output 'Return value exits nested loops' @'
+call nested -> result
+print "${result}"
+function nested {
+  repeat 3 {
+    while 1 == 1 {
+      return "finished"
+    }
+  }
+  return "wrong"
+}
+'@ 'finished'
+
+Assert-Output 'Empty returns and discarded values' @'
+call bare -> first
+call fallthrough -> second
+call value
+print "[${first}][${second}]"
+function bare {
+  return
+}
+function fallthrough {
+  let local "invisible"
+}
+function value {
+  return "discarded"
+}
+'@ '[][]'
+
+Assert-Output 'Quoted arrow is a normal argument' @'
+call identity "->" -> result
+print "${result}"
+function identity value {
+  return "${value}"
+}
+'@ '->'
+
+Assert-Error 'Function locals do not leak after capture' @'
+call local -> result
+print "${secret}"
+function local {
+  let secret "hidden"
+  return "ok"
+}
+'@
+Assert-Error 'Return values are not arithmetic expressions' "function value {`nreturn 1 + 2`n}" -Check
+Assert-Error 'Capture requires a destination' "function value {`n}`ncall value ->" -Check
+Assert-Error 'Capture requires a valid destination name' "function value {`n}`ncall value -> 123" -Check
+Assert-Error 'Capture rejects trailing tokens' "function value {`n}`ncall value -> result extra" -Check
+Assert-Error 'Return value outside function' 'return "wrong"' -Check
+Assert-Error 'Include rejects an empty path' 'include ""' -Check
+Assert-Error 'Include rejects substitution' 'include "${file}"' -Check
+Assert-Error 'Include rejects NUL' ('include "bad' + [char]0 + 'path"') -Check
+
 Write-Output "Senda language checks passed ($script:passed cases)."

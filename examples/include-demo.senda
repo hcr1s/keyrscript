@@ -1,0 +1,7 @@
+# This forward call resolves to the function in greetings.senda.
+call greeting "Ada" -> message
+print "${message}"
+include "greetings.senda"
+
+# Including the same source again does not redefine its function.
+include "greetings.senda"

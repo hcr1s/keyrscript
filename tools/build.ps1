@@ -7,7 +7,7 @@ if ((& $compiler version) -ne '0.17.1') { throw 'Use Zig 0.17.1 to build this re
 New-Item -ItemType Directory -Force (Join-Path $root 'publish') | Out-Null
 Push-Location $root
 try {
-    & $compiler c++ -std=c++20 -Oz -s -static -target x86_64-windows-gnu -municode -DNDEBUG -Wall -Wextra -Wpedantic src/main.cpp src/language.cpp src/desktop.cpp -luser32 -lshell32 -lole32 -o publish/senda.exe
+    & $compiler c++ -std=c++20 -Oz -s -static -target x86_64-windows-gnu -municode -DNDEBUG -Wall -Wextra -Wpedantic src/main.cpp src/language.cpp src/source.cpp src/desktop.cpp -luser32 -lshell32 -lole32 -o publish/senda.exe
     if ($LASTEXITCODE -ne 0) { throw 'Native build failed.' }
     $exe = Get-Item -LiteralPath 'publish/senda.exe'
     Write-Output "Built senda.exe ($($exe.Length) bytes)."

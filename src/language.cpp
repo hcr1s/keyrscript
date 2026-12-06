@@ -13,8 +13,9 @@
 
 namespace senda {
 
-Error::Error(int line, const std::string& message)
-    : std::runtime_error("Line " + std::to_string(line) + ": " + message) {}
+Error::Error(int line, const std::string& message, const std::string& source)
+    : std::runtime_error((source.empty() ? "" : source + ": ") + "Line " + std::to_string(line) + ": " + message),
+      line(line), detail(message), source(source) {}
 
 namespace {
 
@@ -162,8 +163,8 @@ void validateCalls(const std::vector<Statement>& statements, const std::unordere
     for (const auto& statement : statements) {
         if (statement.command == "call") {
             auto function = functions.find(lower(statement.arguments[0]));
-            if (function == functions.end()) throw Error(statement.line, "Unknown function.");
-            if (statement.arguments.size() != function->second->arguments.size()) throw Error(statement.line, "Wrong number of function arguments.");
+            if (function == functions.end()) throw Error(statement.line, "Unknown function.", statement.source);
+            if (statement.arguments.size() != function->second->arguments.size()) throw Error(statement.line, "Wrong number of function arguments.", statement.source);
         }
         validateCalls(statement.body, functions);
         validateCalls(statement.otherwise, functions);
@@ -219,11 +220,11 @@ std::string arithmetic(const std::string& expression, int line, const std::funct
     return text;
 }
 
-std::vector<Statement> parse(const std::string& source) {
+std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
     static const std::unordered_map<std::string, std::size_t> arity = {
         {"let", 2}, {"send", 1}, {"sleep", 1}, {"print", 1}, {"click", 0}, {"move", 2}, {"clipboard", 1}, {"run", 1},
         {"repeat", 1}, {"if", 3}, {"while", 3}, {"else", 0}, {"hotkey", 1}, {"exit", 0}, {"return", 0},
-        {"break", 0}, {"continue", 0}, {"key", 1}, {"keydown", 1}, {"keyup", 1}
+        {"break", 0}, {"continue", 0}, {"key", 1}, {"keydown", 1}, {"keyup", 1}, {"include", 1}
     };
     std::vector<Statement> root;
     std::vector<Statement> frames;
@@ -253,11 +254,23 @@ std::vector<Statement> parse(const std::string& source) {
         Statement statement;
         statement.command = lower(tokens[0].value);
         statement.line = line;
+        if (statement.command == "call") {
+            for (std::size_t i = 1; i < tokens.size(); ++i) {
+                if (tokens[i].value != "->" || tokens[i].quoted) continue;
+                if (i < 2 || i + 2 != tokens.size() || !isName(tokens[i + 1].value))
+                    throw Error(line, "Use 'call name arguments -> variable' to capture a result.");
+                statement.destination = tokens[i + 1].value;
+                tokens.resize(i);
+                break;
+            }
+        }
         for (std::size_t i = 1; i < tokens.size(); ++i) statement.arguments.push_back(std::move(tokens[i].value));
         const auto& command = statement.command;
         auto& arguments = statement.arguments;
         if (command == "function" || command == "call") {
             if (arguments.empty()) throw Error(line, "'" + command + "' expects a function name.");
+        } else if (command == "return") {
+            if (arguments.size() > 1) throw Error(line, "'return' expects zero or one value.");
         } else if (command == "calc") {
             if (arguments.size() < 2) throw Error(line, "'calc' expects a name and expression.");
             std::string expression = arguments[1];
@@ -277,7 +290,9 @@ std::vector<Statement> parse(const std::string& source) {
             throw Error(line, "Use ==, !=, <, <=, > or >= in conditions.");
         if ((command == "let" || command == "calc" || command == "function" || command == "call") && !isName(arguments[0]))
             throw Error(line, "Invalid variable or function name.");
-        if ((command == "hotkey" || command == "function") && !frames.empty()) throw Error(line, "'" + command + "' must be at the top level.");
+        if ((command == "hotkey" || command == "function" || command == "include") && !frames.empty()) throw Error(line, "'" + command + "' must be at the top level.");
+        if (command == "include" && (arguments[0].empty() || arguments[0].find('\0') != std::string::npos || arguments[0].find("${") != std::string::npos))
+            throw Error(line, "'include' expects a nonempty literal path without variable substitution or NUL.");
         if (command == "function") {
             std::unordered_set<std::string> parameters;
             for (std::size_t i = 1; i < arguments.size(); ++i)
@@ -302,12 +317,16 @@ std::vector<Statement> parse(const std::string& source) {
         } else current.push_back(std::move(statement));
     }
     if (!frames.empty()) throw Error(frames.back().line, "Block is missing a closing brace.");
-    std::unordered_map<std::string, const Statement*> functions;
-    for (const auto& statement : root)
-        if (statement.command == "function" && !functions.emplace(lower(statement.arguments[0]), &statement).second)
-            throw Error(statement.line, "Duplicate function name.");
-    validateCalls(root, functions);
+    if (checkFunctions) validateFunctions(root);
     return root;
+}
+
+void validateFunctions(const std::vector<Statement>& statements) {
+    std::unordered_map<std::string, const Statement*> functions;
+    for (const auto& statement : statements)
+        if (statement.command == "function" && !functions.emplace(lower(statement.arguments[0]), &statement).second)
+            throw Error(statement.line, "Duplicate function name.", statement.source);
+    validateCalls(statements, functions);
 }
 
 }

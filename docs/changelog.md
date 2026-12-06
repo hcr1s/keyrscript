@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.6.0] - 2026-12-06
+
+- Added string function results through `return value` and `call function arguments ... -> destination`. Results are assigned in the caller's scope; bare returns and fallthrough produce an empty string.
+- Added top-level source inclusion with paths relative to the including file, canonical file deduplication, cycle detection, and shared function/global scope. Cross-file forward calls are supported.
+- Added source-file and line diagnostics and validation of the complete source set before top-level execution. Source loading accepts regular files only and rejects missing files, invalid UTF-8, duplicate functions, more than 32 active or 256 unique files, files over 16 MiB, and total source over 64 MiB.
+- Added source-loading and return-value test coverage and a runnable two-file example. Updated the language reference and AutoHotkey comparison to describe the implemented features and remaining gaps.
+- Passed 50 language cases, 19 source-loading cases, smoke/native boundary checks, interruption during loops/sleep/nested captured calls, and executable dependency inspection. The Windows x64 binary is 586,752 bytes (573 KiB).
+
 ## [v0.5.0] - 2026-12-05
 
 - Named the language Senda and made the project documentation entirely standalone.

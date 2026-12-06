@@ -1,5 +1,6 @@
 #include "language.hpp"
 #include "desktop.hpp"
+#include "source.hpp"
 #include <shellapi.h>
 #include <objbase.h>
 #include <atomic>
@@ -7,10 +8,8 @@
 #include <charconv>
 #include <cstdio>
 #include <filesystem>
-#include <fstream>
 #include <map>
 #include <set>
-#include <iterator>
 
 namespace senda {
 namespace {
@@ -20,7 +19,8 @@ BOOL WINAPI consoleControl(DWORD event) {
     interrupted.store(true);
     return TRUE;
 }
-enum class Flow { exit, returning, breaking, continuing };
+enum class Flow { exit, breaking, continuing };
+struct Return { std::string value; };
 
 void output(const std::string& text, bool error = false) {
     HANDLE handle = GetStdHandle(error ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
@@ -80,7 +80,7 @@ class Host {
                         auto keys = parseChord(statement.arguments[0], statement.line);
                         ULONGLONG deadline = GetTickCount64() + 5000;
                         while (std::any_of(keys.begin(), keys.end(), [](auto key) { return (GetAsyncKeyState(key) & 0x8000) != 0; })) {
-                            if (GetTickCount64() >= deadline) throw Error(statement.line, "Hotkey keys were not released within five seconds.");
+                            if (GetTickCount64() >= deadline) throw Error(statement.line, "Hotkey keys were not released within five seconds.", statement.source);
                             wait(10);
                         }
                         execute(statement.body);
@@ -179,7 +179,7 @@ class Host {
                 else if (command == "calc") assign(args[0], arithmetic(args[1], statement.line, [&](const auto& name) { return read(name, statement.line); }));
                 else if (command == "print") output(args[0]);
                 else if (command == "exit") throw Flow::exit;
-                else if (command == "return") throw Flow::returning;
+                else if (command == "return") throw Return{args.empty() ? std::string{} : args[0]};
                 else if (command == "break") throw Flow::breaking;
                 else if (command == "continue") throw Flow::continuing;
                 else if (command == "send") sendText(args[0]);
@@ -217,17 +217,22 @@ class Host {
                     const auto& function = *functions.at(lower(args[0]));
                     std::map<std::string, std::string> scope;
                     for (size_t i = 1; i < args.size(); ++i) scope.emplace(lower(function.arguments[i]), args[i]);
-                    locals.push_back(std::move(scope));
-                    try { execute(function.body); }
-                    catch (Flow flow) {
-                        locals.pop_back();
-                        if (flow != Flow::returning) throw;
-                        continue;
-                    } catch (...) { locals.pop_back(); throw; }
-                    locals.pop_back();
+                    std::string result;
+                    {
+                        locals.push_back(std::move(scope));
+                        struct PopScope {
+                            decltype(locals)& stack;
+                            ~PopScope() { stack.pop_back(); }
+                        } pop{locals};
+                        try { execute(function.body); }
+                        catch (Return& returned) { result = std::move(returned.value); }
+                    }
+                    if (!statement.destination.empty()) assign(statement.destination, std::move(result));
                 }
-            } catch (const Error&) { throw; }
-            catch (const std::exception& error) { throw Error(statement.line, error.what()); }
+            } catch (const Error& error) {
+                if (!error.source.empty()) throw;
+                throw Error(error.line, error.detail, statement.source);
+            } catch (const std::exception& error) { throw Error(statement.line, error.what(), statement.source); }
         }
     }
 
@@ -256,7 +261,7 @@ public:
                 if (statement.command != "hotkey") continue;
                 auto keys = parseChord(statement.arguments[0], statement.line);
                 if (!RegisterHotKey(window, id, hotkeyModifiers(keys) | MOD_NOREPEAT, keys.back()))
-                    throw Error(statement.line, "Hotkey could not be registered (in use or invalid).");
+                    throw Error(statement.line, "Hotkey could not be registered (in use or invalid).", statement.source);
                 hotkeys.emplace(id++, &statement);
             }
             execute(script);
@@ -280,13 +285,7 @@ int wmain(int argc, wchar_t** argv) {
         bool check = std::wstring(argv[1]) == L"--check";
         if (check && argc != 3) throw std::runtime_error("Expected a script path after --check.");
         if (!check && argc != 2) throw std::runtime_error(usage);
-        std::ifstream file(std::filesystem::path(argv[check ? 2 : 1]), std::ios::binary);
-        if (!file) throw std::runtime_error("Cannot open script file.");
-        std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-        if (file.bad()) throw std::runtime_error("Cannot read script file.");
-        if (source.compare(0, 3, "\xef\xbb\xbf") == 0) source.erase(0, 3);
-        wide(source);
-        auto script = parse(source);
+        auto script = loadScript(std::filesystem::path(argv[check ? 2 : 1]));
         if (check) { output("Syntax OK"); return 0; }
         return Host(script).run();
     } catch (const std::exception& error) {

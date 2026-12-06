@@ -8,7 +8,10 @@
 namespace senda {
 
 struct Error : std::runtime_error {
-    Error(int line, const std::string& message);
+    int line;
+    std::string detail;
+    std::string source;
+    Error(int line, const std::string& message, const std::string& source = {});
 };
 
 struct Statement {
@@ -18,12 +21,15 @@ struct Statement {
     std::vector<Statement> otherwise;
     int line = 0;
     bool hasOtherwise = false;
+    std::string destination;
+    std::string source;
 };
 
 std::string lower(std::string value);
 bool isName(const std::string& value);
 double numeric(const std::string& value, int line, const std::string& error);
-std::vector<Statement> parse(const std::string& source);
+std::vector<Statement> parse(const std::string& source, bool checkFunctions = true);
+void validateFunctions(const std::vector<Statement>& statements);
 std::string arithmetic(const std::string& expression, int line,
     const std::function<std::string(const std::string&)>& readVariable);
 

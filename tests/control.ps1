@@ -24,7 +24,19 @@ public static class ScriptControlProbe {
 }
 '@
 $exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\publish\senda.exe'))
-foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000')) {
+foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000', @'
+call outer -> result
+print "should not reach capture"
+function outer {
+  call inner -> local
+  return "${local}"
+}
+function inner {
+  while 1 == 1 {
+  }
+  return "unreachable"
+}
+'@)) {
     $path = Join-Path $env:TEMP ('senda-control-' + [guid]::NewGuid().ToString('N') + '.senda')
     $process = New-Object Diagnostics.Process
     $started = $false
@@ -40,15 +52,17 @@ foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000')) {
         $ready = $process.StandardOutput.ReadLineAsync()
         $stderr = $process.StandardError.ReadToEndAsync()
         if (-not $ready.Wait(5000) -or $ready.Result -ne 'ready') { throw 'Script did not register the stop hotkey and start.' }
+        $remaining = $process.StandardOutput.ReadToEndAsync()
         $window = [ScriptControlProbe]::Find($process.Id)
         if ($window -eq [IntPtr]::Zero) { throw 'Script message window was not found.' }
         if (-not [ScriptControlProbe]::PostMessage($window, 0x0312, [IntPtr]1, [IntPtr]::Zero)) { throw 'Stop message failed.' }
         if (-not $process.WaitForExit(3000)) { throw 'Stop hotkey did not interrupt the busy script.' }
         if (-not $stderr.Wait(1000) -or $stderr.Result -ne '' -or $process.ExitCode -ne 0) { throw 'Interrupted script did not exit cleanly.' }
+        if (-not $remaining.Wait(1000) -or $remaining.Result -ne '') { throw 'Interrupted call resumed after stop.' }
     } finally {
         if ($started -and -not $process.HasExited) { $process.Kill(); [void]$process.WaitForExit(1000) }
         $process.Dispose()
         Remove-Item -LiteralPath $path -ErrorAction SilentlyContinue
     }
 }
-Write-Output 'Senda stop-message checks passed (busy loop and sleep).'
+Write-Output 'Senda stop-message checks passed (busy loop, sleep, and nested captured function).'
