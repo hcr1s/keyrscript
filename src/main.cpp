@@ -265,6 +265,12 @@ class Host {
         return a >= b;
     }
 
+    bool compare(const Statement& statement) const {
+        return condition(statement.expression, statement.line,
+            [&](const auto& value) { return expand(value, statement.line); },
+            [&] { return getClipboardText(window); });
+    }
+
     bool loopBody(const Statement& statement) {
         checkpoint();
         try { execute(statement.body); }
@@ -281,7 +287,7 @@ class Host {
             try {
                 const auto& command = statement.command;
                 auto args = statement.arguments;
-                if (command != "calc" && command != "while")
+                if (command != "calc" && command != "while" && statement.expression.empty())
                     for (auto& arg : args) arg = expand(arg, statement.line);
                 if (command == "let") assign(args[0], args[1]);
                 else if (command == "calc") assign(args[0], arithmetic(args[1], statement.line, [&](const auto& name) { return read(name, statement.line); }));
@@ -313,12 +319,16 @@ class Host {
                     for (int i = 0; i < count; ++i) if (!loopBody(statement)) break;
                 } else if (command == "while") {
                     while (true) {
+                        if (!statement.expression.empty()) {
+                            if (!compare(statement) || !loopBody(statement)) break;
+                            continue;
+                        }
                         auto condition = args;
                         for (auto& arg : condition) arg = expand(arg, statement.line);
                         if (!compare(condition, statement.line) || !loopBody(statement)) break;
                     }
                 } else if (command == "if") {
-                    if (compare(args, statement.line)) execute(statement.body);
+                    if (statement.expression.empty() ? compare(args, statement.line) : compare(statement)) execute(statement.body);
                     else if (statement.hasOtherwise) execute(statement.otherwise);
                 } else if (command == "call") {
                     if (locals.size() >= 64) throw Error(statement.line, "Function call depth cannot exceed 64.");

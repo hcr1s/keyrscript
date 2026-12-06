@@ -22,6 +22,7 @@ struct Statement {
     int line = 0;
     bool hasOtherwise = false;
     std::string destination;
+    std::string expression;
     std::string source;
 };
 
@@ -32,5 +33,8 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions = tr
 void validateFunctions(const std::vector<Statement>& statements);
 std::string arithmetic(const std::string& expression, int line,
     const std::function<std::string(const std::string&)>& readVariable);
+bool condition(const std::string& expression, int line,
+    const std::function<std::string(const std::string&)>& expand,
+    const std::function<std::string()>& readClipboard);
 
 }

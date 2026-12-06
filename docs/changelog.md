@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.6.6] - 2026-12-06
+
+- Added `and`, `or`, `not`, and parentheses to `if` and `while` comparison conditions, with short-circuit evaluation.
+- Kept the original three-argument condition syntax working.
+
 ## [v0.6.5] - 2026-12-06
 
 - Reverted the broad syntax changes from v0.6.4 after feedback. Function definitions, calls, assignments, and blocks use the original Senda forms again.

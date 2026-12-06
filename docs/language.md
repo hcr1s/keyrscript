@@ -1,4 +1,4 @@
-# Senda language reference (0.6.5)
+# Senda language reference (0.6.6)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -37,7 +37,7 @@ Assignments outside functions, including inside hotkey and loop blocks, update g
 
 ## Conditions and loops
 
-`if` and `while` take exactly three arguments: a left value, a comparison operator, and a right value. Arguments can contain `${name}` substitutions. A condition does not evaluate arithmetic; use `calc` first.
+`if` and `while` keep the existing three-value comparison form and now also accept Boolean combinations of comparisons. Use `and`, `or`, `not`, and parentheses; `and` binds more tightly than `or`. Each comparison has a left value, one comparison operator, and a right value. Values can contain `${name}` substitutions. A condition does not evaluate arithmetic; use `calc` first.
 
 | Operator | Comparison |
 | --- | --- |
@@ -52,6 +52,14 @@ if ${count} >= 3 {
 }
 else {
   print "Fewer than three"
+}
+
+if ${count} >= 3 and ${count} < 10 {
+  print "Between three and nine"
+}
+
+if not (${name} == "" or ${name} == "guest") {
+  print "Named user"
 }
 ```
 
@@ -180,4 +188,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.6.5 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, and optional parentheses on automation/output commands. It does not yet have a typed value system, Boolean expression operators such as `and`/`or`, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.6.6 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, and Boolean combinations of comparisons. It does not yet have a typed value system, direct Boolean values or truthiness, arithmetic expressions inside conditions, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
