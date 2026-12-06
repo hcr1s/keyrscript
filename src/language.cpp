@@ -174,6 +174,8 @@ std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
     result += ' ';
     bool quoted = false;
     bool escaped = false;
+    std::size_t argumentStart = open + 1;
+    bool hasArgument = false;
     for (auto i = open + 1; i < line.size(); ++i) {
         char c = line[i];
         if (quoted) {
@@ -182,169 +184,56 @@ std::optional<std::string> commandCall(std::string_view line, int lineNumber) {
             else if (c == '"') quoted = false;
         } else if (c == '"') quoted = true;
         else if (c == '(') throw Error(lineNumber, "Nested command calls are not supported.");
-        else if (c == ')') {
-            result += ' ';
-            result += line.substr(i + 1);
-            return result;
-        } else if (c == ',') c = ' ';
-        result += c;
+        else if (c == '#') throw Error(lineNumber, "Close the command call before a comment.");
+        else if (c == ')' || c == ',') {
+            auto argument = line.substr(argumentStart, i - argumentStart);
+            auto values = tokenize(argument, lineNumber);
+            if (values.empty()) {
+                if (c == ',' || hasArgument) throw Error(lineNumber, "Empty command argument.");
+            } else {
+                if (values.size() != 1) throw Error(lineNumber, "Separate command arguments with commas.");
+                result += argument;
+                result += ' ';
+                hasArgument = true;
+            }
+            argumentStart = i + 1;
+            if (c == ')') {
+                auto tail = tokenize(line.substr(i + 1), lineNumber);
+                if (!tail.empty()) {
+                    if (tail.size() != 1 || tail[0].quoted || tail[0].value != "{")
+                        throw Error(lineNumber, "Unexpected text after command call.");
+                    result += '{';
+                }
+                return result;
+            }
+        }
     }
     throw Error(lineNumber, "Command call is missing ')'.");
 }
 
-struct ConditionToken { std::string value; bool quoted = false; };
-
-class ConditionParser {
-    std::vector<ConditionToken> tokens_;
-    std::size_t position_ = 0;
-    int line_;
-    const std::function<std::string(const std::string&)>& expand_;
-    const std::function<std::string()>& clipboard_;
-    bool evaluate_;
-
-    [[noreturn]] void fail(const std::string& message) const { throw Error(line_, message); }
-    bool is(const char* value) const {
-        return position_ < tokens_.size() && !tokens_[position_].quoted && lower(tokens_[position_].value) == value;
+std::optional<std::pair<std::string, std::string>> conditionHeader(std::string_view raw, int line) {
+    auto first = raw.find_first_not_of(" \t\r\v\f");
+    if (first == std::string_view::npos) return std::nullopt;
+    auto endWord = first;
+    while (endWord < raw.size() && !whitespace(raw[endWord])) ++endWord;
+    auto command = lower(std::string(raw.substr(first, endWord - first)));
+    if (command != "if" && command != "while") return std::nullopt;
+    bool quoted = false, escaped = false;
+    for (std::size_t i = endWord; i < raw.size(); ++i) {
+        if (quoted) {
+            if (escaped) escaped = false;
+            else if (raw[i] == '\\') escaped = true;
+            else if (raw[i] == '"') quoted = false;
+        } else if (raw[i] == '"') quoted = true;
+        else if (raw[i] == '#') { raw = raw.substr(0, i); break; }
     }
-    bool take(const char* value) {
-        if (!is(value)) return false;
-        ++position_;
-        return true;
-    }
-    std::string operand() {
-        if (position_ == tokens_.size() || is("and") || is("or") || is("not") || is(")") || is("("))
-            fail("Expected a comparison value.");
-        std::string source;
-        std::size_t count = 0;
-        bool arithmeticExpression = false;
-        while (position_ < tokens_.size() && !is("and") && !is("or") && !is("not") && !is(")") &&
-               tokens_[position_].value != "==" && tokens_[position_].value != "!=" &&
-               tokens_[position_].value != "<" && tokens_[position_].value != "<=" &&
-               tokens_[position_].value != ">" && tokens_[position_].value != ">=") {
-            const auto& token = tokens_[position_++];
-            if (count++) source += ' ';
-            if (token.quoted) {
-                if (count != 1) fail("String values cannot be used in arithmetic.");
-            }
-            source += token.value;
-            bool numericPrefix = !token.value.empty() && (digit(token.value[0]) || token.value[0] == '.' ||
-                (token.value[0] == '-' && token.value.size() > 1 && digit(token.value[1])) || token.value.starts_with("${"));
-            if (!token.quoted && numericPrefix && token.value.find_first_of("+-*/%") != std::string::npos)
-                arithmeticExpression = true;
-        }
-        if (!count) fail("Expected a comparison value.");
-        if (count > 1) arithmeticExpression = true;
-        if (!arithmeticExpression) return evaluate_ ? expand_(source) : std::string{};
-
-        for (std::size_t start = 0; (start = source.find("${", start)) != std::string::npos;) {
-            auto end = source.find('}', start + 2);
-            if (end == std::string::npos || !isName(source.substr(start + 2, end - start - 2)))
-                fail("Invalid variable in arithmetic condition.");
-            auto name = source.substr(start + 2, end - start - 2);
-            source.replace(start, end - start + 1, name);
-            start += name.size();
-        }
-        if (!evaluate_) { (void)arithmetic(source, line_, {}); return {}; }
-        return arithmetic(source, line_, [&](const auto& name) { return expand_("${" + name + "}"); });
-    }
-    bool comparison() {
-        auto left = operand();
-        if (position_ == tokens_.size()) fail("Expected a comparison operator.");
-        auto op = tokens_[position_++].value;
-        if (op != "==" && op != "!=" && op != "<" && op != "<=" && op != ">" && op != ">=")
-            fail("Use ==, !=, <, <=, > or >= in conditions.");
-        auto right = operand();
-        if (!evaluate_) return false;
-        if (lower(left) == "clipboard") left = clipboard_();
-        if (op == "==" || op == "!=") return (left == right) == (op == "==");
-        double a = numeric(left, line_, "Ordered comparisons require finite numbers.");
-        double b = numeric(right, line_, "Ordered comparisons require finite numbers.");
-        if (op == "<") return a < b;
-        if (op == "<=") return a <= b;
-        if (op == ">") return a > b;
-        return a >= b;
-    }
-    bool primary(bool evaluate) {
-        bool prior = evaluate_;
-        evaluate_ = evaluate;
-        bool result;
-        if (take("not")) result = !primary(evaluate);
-        else if (take("(")) {
-            result = disjunction(evaluate);
-            if (!take(")")) fail("Expected ')' in condition.");
-        } else result = comparison();
-        evaluate_ = prior;
-        return result;
-    }
-    bool conjunction(bool evaluate) {
-        bool result = primary(evaluate);
-        while (take("and")) {
-            bool right = primary(evaluate && result);
-            result = result && right;
-        }
-        return result;
-    }
-    bool disjunction(bool evaluate) {
-        bool result = conjunction(evaluate);
-        while (take("or")) {
-            bool right = conjunction(evaluate && !result);
-            result = result || right;
-        }
-        return result;
-    }
-
-public:
-    ConditionParser(const std::string& source, int line,
-        const std::function<std::string(const std::string&)>& expand,
-        const std::function<std::string()>& clipboard)
-        : line_(line), expand_(expand), clipboard_(clipboard), evaluate_(static_cast<bool>(expand)) {
-        for (std::size_t i = 0; i < source.size();) {
-            if (whitespace(source[i])) { ++i; continue; }
-            if (source[i] == '(' || source[i] == ')') { tokens_.push_back({source.substr(i++, 1)}); continue; }
-            if (i + 1 < source.size() && (source.substr(i, 2) == "==" || source.substr(i, 2) == "!=" ||
-                source.substr(i, 2) == "<=" || source.substr(i, 2) == ">=")) {
-                tokens_.push_back({source.substr(i, 2)});
-                i += 2;
-                continue;
-            }
-            if (source[i] == '<' || source[i] == '>') { tokens_.push_back({source.substr(i++, 1)}); continue; }
-            if (source[i] == '"') {
-                std::string value;
-                ++i;
-                bool closed = false;
-                while (i < source.size()) {
-                    char c = source[i++];
-                    if (c == '"') { closed = true; break; }
-                    if (c == '\\') {
-                        if (i == source.size()) fail("Incomplete escape sequence in condition.");
-                        switch (source[i++]) {
-                            case 'n': c = '\n'; break;
-                            case 't': c = '\t'; break;
-                            case '"': c = '"'; break;
-                            case '\\': c = '\\'; break;
-                            default: fail("Unknown escape sequence in condition.");
-                        }
-                    }
-                    value += c;
-                }
-                if (!closed) fail("Unclosed string in condition.");
-                tokens_.push_back({std::move(value), true});
-                continue;
-            }
-            auto start = i;
-            while (i < source.size() && !whitespace(source[i]) && source[i] != '(' && source[i] != ')' &&
-                   source[i] != '<' && source[i] != '>' && source[i] != '=' && source[i] != '!') ++i;
-            if (start == i) fail("Unexpected character in condition.");
-            tokens_.push_back({source.substr(start, i - start)});
-        }
-    }
-
-    bool parse() {
-        bool result = disjunction(evaluate_);
-        if (position_ != tokens_.size()) fail("Unexpected token in condition.");
-        return result;
-    }
-};
+    if (quoted) throw Error(line, "Unclosed string in condition.");
+    while (!raw.empty() && whitespace(raw.back())) raw.remove_suffix(1);
+    if (raw.empty() || raw.back() != '{') throw Error(line, "Expected '{' after condition.");
+    auto expression = std::string(raw.substr(endWord, raw.size() - endWord - 1));
+    (void)condition(expression, line, {}, {});
+    return std::pair{std::move(command), std::move(expression)};
+}
 
 void validateCalls(const std::vector<Statement>& statements, const std::unordered_map<std::string, const Statement*>& functions) {
     for (const auto& statement : statements) {
@@ -396,7 +285,11 @@ double numeric(const std::string& value, int line, const std::string& error) {
 }
 
 std::string arithmetic(const std::string& expression, int line, const std::function<std::string(const std::string&)>& readVariable) {
-    double result = ArithmeticParser(expression, line, readVariable).parse();
+    return formatNumber(ArithmeticParser(expression, line, readVariable).parse(), line);
+}
+
+std::string formatNumber(double result, int line) {
+    if (!std::isfinite(result)) throw Error(line, "Arithmetic result is outside the finite numeric range.");
     char buffer[128];
     double magnitude = std::abs(result);
     auto format = magnitude == 0 || (magnitude >= 1e-4 && magnitude < 1e17) ? std::chars_format::fixed : std::chars_format::scientific;
@@ -405,12 +298,6 @@ std::string arithmetic(const std::string& expression, int line, const std::funct
     std::string text(buffer, converted.ptr);
     std::replace(text.begin(), text.end(), 'e', 'E');
     return text;
-}
-
-bool condition(const std::string& expression, int line,
-    const std::function<std::string(const std::string&)>& expand,
-    const std::function<std::string()>& readClipboard) {
-    return ConditionParser(expression, line, expand, readClipboard).parse();
 }
 
 std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
@@ -428,8 +315,9 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         std::size_t end = source.find('\n', position);
         if (end == std::string::npos) end = source.size();
         auto raw = std::string_view(source).substr(position, end - position);
-        auto call = commandCall(raw, line);
-        auto tokens = tokenize(call ? std::string_view(*call) : raw, line);
+        auto header = conditionHeader(raw, line);
+        auto call = header ? std::nullopt : commandCall(raw, line);
+        auto tokens = header ? std::vector<Token>{{header->first}, {"{"}} : tokenize(call ? std::string_view(*call) : raw, line);
         position = end == source.size() ? end : end + 1;
         if (tokens.empty()) continue;
         if (tokens.size() == 1 && tokens[0].value == "}" && !tokens[0].quoted) {
@@ -446,9 +334,11 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         bool opens = tokens.back().value == "{" && !tokens.back().quoted;
         if (opens) tokens.pop_back();
         if (tokens.empty()) throw Error(line, "Expected a block command before '{'.");
+        if (tokens[0].quoted) throw Error(line, "Command names cannot be quoted.");
         Statement statement;
         statement.command = lower(tokens[0].value);
         statement.line = line;
+        if (header) statement.expression = std::move(header->second);
         if (statement.command == "call") {
             for (std::size_t i = 1; i < tokens.size(); ++i) {
                 if (tokens[i].value != "->" || tokens[i].quoted) continue;
@@ -462,22 +352,6 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         for (std::size_t i = 1; i < tokens.size(); ++i) statement.arguments.push_back(tokens[i].value);
         const auto& command = statement.command;
         auto& arguments = statement.arguments;
-        if ((command == "if" || command == "while") && arguments.size() > 3) {
-            for (std::size_t i = 1; i < tokens.size(); ++i) {
-                if (!statement.expression.empty()) statement.expression += ' ';
-                if (tokens[i].quoted) {
-                    statement.expression += '"';
-                    for (char c : tokens[i].value) {
-                        if (c == '"' || c == '\\') statement.expression += '\\';
-                        if (c == '\n') statement.expression += "\\n";
-                        else if (c == '\t') statement.expression += "\\t";
-                        else statement.expression += c;
-                    }
-                    statement.expression += '"';
-                } else statement.expression += tokens[i].value;
-            }
-            (void)condition(statement.expression, line, {}, {});
-        }
         if (command == "function" || command == "call") {
             if (arguments.empty()) throw Error(line, "'" + command + "' expects a function name.");
         } else if (command == "return") {
@@ -497,9 +371,6 @@ std::vector<Statement> parse(const std::string& source, bool checkFunctions) {
         }
         bool block = command == "repeat" || command == "if" || command == "while" || command == "else" || command == "hotkey" || command == "function";
         if (block != opens) throw Error(line, block ? "Expected '{'." : "Unexpected '{'.");
-        if ((command == "if" || command == "while") && statement.expression.empty() && arguments[1] != "==" && arguments[1] != "!=" &&
-            arguments[1] != "<" && arguments[1] != "<=" && arguments[1] != ">" && arguments[1] != ">=")
-            throw Error(line, "Use ==, !=, <, <=, > or >= in conditions.");
         if ((command == "let" || command == "calc" || command == "function" || command == "call") && !isName(arguments[0]))
             throw Error(line, "Invalid variable or function name.");
         if ((command == "hotkey" || command == "function" || command == "include") && !frames.empty()) throw Error(line, "'" + command + "' must be at the top level.");

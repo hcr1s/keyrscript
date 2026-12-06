@@ -254,17 +254,6 @@ class Host {
         return result;
     }
 
-    bool compare(const std::vector<std::string>& args, int line) const {
-        std::string left = lower(args[0]) == "clipboard" ? getClipboardText(window) : args[0];
-        if (args[1] == "==" || args[1] == "!=") return (left == args[2]) == (args[1] == "==");
-        double a = numeric(left, line, "Ordered comparisons require finite numbers.");
-        double b = numeric(args[2], line, "Ordered comparisons require finite numbers.");
-        if (args[1] == "<") return a < b;
-        if (args[1] == "<=") return a <= b;
-        if (args[1] == ">") return a > b;
-        return a >= b;
-    }
-
     bool compare(const Statement& statement) const {
         return condition(statement.expression, statement.line,
             [&](const auto& value) { return expand(value, statement.line); },
@@ -318,17 +307,9 @@ class Host {
                     int count = integer(args[0], statement.line, 0, 10000);
                     for (int i = 0; i < count; ++i) if (!loopBody(statement)) break;
                 } else if (command == "while") {
-                    while (true) {
-                        if (!statement.expression.empty()) {
-                            if (!compare(statement) || !loopBody(statement)) break;
-                            continue;
-                        }
-                        auto condition = args;
-                        for (auto& arg : condition) arg = expand(arg, statement.line);
-                        if (!compare(condition, statement.line) || !loopBody(statement)) break;
-                    }
+                    while (compare(statement)) if (!loopBody(statement)) break;
                 } else if (command == "if") {
-                    if (statement.expression.empty() ? compare(args, statement.line) : compare(statement)) execute(statement.body);
+                    if (compare(statement)) execute(statement.body);
                     else if (statement.hasOtherwise) execute(statement.otherwise);
                 } else if (command == "call") {
                     if (locals.size() >= 64) throw Error(statement.line, "Function call depth cannot exceed 64.");

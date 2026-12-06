@@ -29,6 +29,7 @@ struct Statement {
 std::string lower(std::string value);
 bool isName(const std::string& value);
 double numeric(const std::string& value, int line, const std::string& error);
+std::string formatNumber(double value, int line);
 std::vector<Statement> parse(const std::string& source, bool checkFunctions = true);
 void validateFunctions(const std::vector<Statement>& statements);
 std::string arithmetic(const std::string& expression, int line,

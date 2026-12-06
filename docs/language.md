@@ -1,4 +1,4 @@
-# Senda language reference (0.6.6)
+# Senda language reference (0.6.8)
 
 Senda runs UTF-8 `.senda` files on Windows. After installing the per-user file association, double-click a script to run it without a console window. Its tray icon displays the script name; double-click the icon to show the terminal, or right-click for **Show terminal**, **Edit script**, and **Exit Senda**. The terminal is a read-only view of recent `print` output (up to 65,536 characters) and can be closed without stopping the script. Script failures appear in a Windows dialog. Run `senda script.senda` from a terminal to execute it with console diagnostics, or `senda --check script.senda` to validate it without performing automation actions. This reference describes the implemented language; syntax can still change before 1.0.
 
@@ -37,14 +37,30 @@ Assignments outside functions, including inside hotkey and loop blocks, update g
 
 ## Conditions and loops
 
-`if` and `while` keep the existing three-value comparison form and now also accept Boolean combinations of comparisons. Use `and`, `or`, `not`, and parentheses; `and` binds more tightly than `or`. Each comparison has a left value, one comparison operator, and a right value. Values can contain `${name}` substitutions. Numeric arithmetic can appear on either side of a comparison; use bare variable names as in `calc` expressions. Parenthesized arithmetic is not supported inside a condition.
+`if` and `while` accept comparisons, arithmetic, Boolean combinations, and individual values. All forms use the same expression rules and the existing `{ ... }` blocks. `${name}` reads a variable. Quoted strings support the same escapes and substitutions as other commands; substituted text stays data and cannot introduce operators or comments.
 
-| Operator | Comparison |
+```text
+let count 3
+let name Ada
+if (${count}+1)*2 >= 8 and not (${name} == "" or ${name} == "guest") {
+  print("Matched")
+}
+```
+
+Operator precedence, highest first: unary `+`/`-`; `*`/`/`/`%`; binary `+`/`-`; comparisons; `not`; `and`; `or`. Parentheses group either arithmetic or Boolean expressions. Operators are case insensitive. `and` and `or` short-circuit: the unused branch is parsed and validated but does not read variables or the clipboard, or perform calculations. Thus `if false and ${missing} > 0 { ... }` does not read the missing variable.
+
+| Operator | Meaning |
 | --- | --- |
-| `==`, `!=` | Exact, case-sensitive string equality or inequality. `2` and `2.0` are different strings. |
-| `<`, `<=`, `>`, `>=` | Numeric ordering. Both operands must contain finite numbers. |
+| `==`, `!=` | Exact, case-sensitive string equality. `2` and `2.0` remain different. Arithmetic results use the same numeric formatting as `calc`. |
+| `<`, `<=`, `>`, `>=` | Numeric ordering; both values must contain finite numbers. |
+| `+`, `-`, `*`, `/`, `%` | Finite double arithmetic, as in `calc`. Division or remainder by zero and nonfinite results are errors. |
+| `not`, `and`, `or` | Boolean operations, yielding `true` or `false`. |
 
-If the expanded left operand is `clipboard` (case insensitive), the condition reads the current clipboard text. This also applies to a quoted `"clipboard"` operand.
+A value used by itself is false when it is empty, the word `false` (case insensitive), or a finite numeric zero such as `0`, `-0`, or `0.0`. Other nonempty values, including `true`, are true. This applies to quoted values and variable contents too. Storage still uses strings; these rules do not introduce typed Boolean variables.
+
+Use `${count}` in conditions for an unambiguous variable reference. In arithmetic, a bare name with a separated operator also reads a variable: `count + 1`. Contiguous bare text such as `file-name` remains a literal for compatibility; quote literal words that coincide with `and`, `or`, or `not`. Strings containing arithmetic punctuation should also be quoted when there is any ambiguity.
+
+If the left comparison value expands to `clipboard` (case insensitive), that comparison reads the current clipboard text. This includes a quoted `"clipboard"`. Each evaluated comparison reads it once, and skipped comparisons do not read it.
 
 ```text
 if ${count} >= 3 {
@@ -54,22 +70,14 @@ else {
   print "Fewer than three"
 }
 
-if ${count} >= 3 and ${count} < 10 {
-  print "Between three and nine"
-}
-
-if ${count} * 2 + 1 >= 7 {
-  print "The calculated value is at least seven"
-}
-
-if not (${name} == "" or ${name} == "guest") {
-  print "Named user"
+while ${count} > 0 and not false {
+  calc count count - 1
 }
 ```
 
-`repeat count {` runs a block a fixed number of times; the integer count is evaluated once when entering the loop and must be from 0 to 10,000. `while left operator right {` reevaluates its condition, including variable substitutions and clipboard access, before every iteration. There is no iteration limit on `while`.
+`repeat count {` runs a block a fixed number of times; the integer count is evaluated once on entry and must be from 0 to 10,000. `while` reevaluates its entire condition before each iteration. `break` leaves the nearest loop; `continue` starts its next iteration. Both must be in a loop in the same function or top-level scope. Loops yield periodically so cancellation stays responsive.
 
-`break` leaves the nearest enclosing loop. `continue` skips to that loop's next iteration. Both statements are valid only inside a loop in the same function or top-level scope; a called function cannot break its caller's loop. Loops yield periodically so cancellation remains responsive, including loops with empty bodies.
+`--check` validates the whole expression, including skipped branches, without evaluating it. Chained comparisons such as `1 < x < 3` are rejected; write `${x} > 1 and ${x} < 3`. Parentheses, unary signs, and `not` share a limit of 64 nested levels. Function calls and collections in conditions are still unsupported.
 
 ## Functions
 
@@ -188,8 +196,8 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 
 - Block nesting is limited to 64 levels.
 - Active function calls are limited to 64 levels, including recursive calls.
-- Nested parentheses and unary operators in arithmetic are limited to 64 levels.
+- Nested parentheses and unary operators in arithmetic and conditions are limited to 64 levels.
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.6.7 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, and arithmetic on either side of a condition comparison. It does not yet have a typed value system, direct Boolean values or truthiness, parenthesized arithmetic inside conditions, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.6.8 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, and arithmetic on either side of a condition comparison. It does not yet have a typed value system, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

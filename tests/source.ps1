@@ -105,6 +105,10 @@ try {
     $main = Write-Fixture 'diagnostic/main.senda' "print unreachable`ninclude helper.senda"
     Assert-SourceError 'Included file and line in parser diagnostic' $main '(?s)helper\.senda.*[Ll]ine 3:'
 
+    [void](Write-Fixture 'condition/helper.senda' "# comment`nif true or (1 + ) {`n}")
+    $main = Write-Fixture 'condition/main.senda' "print unreachable`ninclude helper.senda"
+    Assert-SourceError 'Included condition is validated before execution' $main '(?s)helper\.senda.*[Ll]ine 2:'
+
     [void](Write-Fixture 'runtime/helper.senda' "function fail {`nprint `${unknown}`n}")
     $main = Write-Fixture 'runtime/main.senda' "include helper.senda`ncall fail"
     Assert-SourceError 'Included file and line in runtime diagnostic' $main '(?s)helper\.senda.*[Ll]ine 2:'

@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.6.8] - 2026-12-06
+
+- Replaced the condition parser with one grammar for all `if` and `while` expressions. Fixed whitespace-dependent behavior, quoted operator values, adjacent closing parentheses, and incorrect arithmetic dispatch in v0.6.6/v0.6.7.
+- Added arithmetic parentheses, direct truth checks, and numeric-zero handling; bounded expression nesting to 64 levels.
+- Preserved string equality, variable substitution, and clipboard comparison behavior, with short-circuit evaluation of Boolean operators.
+- Rejected empty/trailing command arguments and unexpected text after a parenthesized call.
+- Added regression coverage for condition evaluation, syntax-only checks, skipped clipboard reads, source diagnostics, and malformed calls.
+
 ## [v0.6.7] - 2026-12-06
 
 - Allowed arithmetic expressions on either side of `if` and `while` comparisons.

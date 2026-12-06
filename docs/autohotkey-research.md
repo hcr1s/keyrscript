@@ -1,4 +1,4 @@
-# AutoHotkey v2 compared with Senda 0.6.7
+# AutoHotkey v2 compared with Senda 0.6.8
 
 Reviewed **5 December 2026** against the official [AutoHotkey v2 documentation source at revision `5ca870d2b436d022474811d326551a346a38cc76`](https://github.com/AutoHotkey/AutoHotkeyDocs/tree/5ca870d2b436d022474811d326551a346a38cc76/docs). This review inspected the language, function, object, hotkey, hotstring, execution, debugging, and representative API pages linked below. The links follow the documentation's `v2` branch; the revision above identifies the snapshot reviewed.
 
@@ -6,7 +6,7 @@ This is a feature-family comparison, not a claim to have tested every AutoHotkey
 
 ## What Senda already does
 
-Senda has string variables and substitution, finite double arithmetic, simple comparisons, `if/else`, `repeat` and `while`, `break/continue`, functions with fixed parameters/local scope/string results, and reusable source inclusion. Desktop commands register global keyboard shortcuts, send Unicode text or key chords, hold/release keys, move the cursor, left-click, set clipboard text, compare clipboard text in conditions, and ask the Windows shell to open a target. It also provides console output, cancellable sleep, an exit-only stop hotkey, and a syntax-check command that validates included files before execution.
+Senda has string variables and substitution, finite double arithmetic, grouped arithmetic and Boolean conditions, direct truth checks, `if/else`, `repeat` and `while`, `break/continue`, functions with fixed parameters/local scope/string results, and reusable source inclusion. Desktop commands register global keyboard shortcuts, send Unicode text or key chords, hold/release keys, move the cursor, left-click, set clipboard text, compare clipboard text in conditions, and ask the Windows shell to open a target. It also provides console output, cancellable sleep, an exit-only stop hotkey, and a syntax-check command that validates included files before execution.
 
 These features are specified in the [language reference](language.md). The tables distinguish **partial** support from **absent** features; partial does not imply matching AutoHotkey behavior.
 
@@ -14,7 +14,7 @@ These features are specified in the [language reference](language.md). The table
 
 | Area | Senda status | What AutoHotkey has that is still missing |
 | --- | --- | --- |
-| Values and expressions | Partial: stored strings, arithmetic conversion to doubles, Boolean combinations of comparisons, and arithmetic on comparison operands | Distinct integer, floating-point, string, and object values; direct Boolean values and truthiness; bitwise operators; conditional expressions; compound assignment and function calls inside expressions. AHK variables are dynamically typed, not declarations of fixed types. [Language](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/Language.htm), [Concepts](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/Concepts.htm) |
+| Values and expressions | Partial: stored strings, finite double arithmetic, grouped arithmetic and Boolean conditions, and direct truth checks | Distinct integer, floating-point, string, and object values; bitwise operators; conditional expressions; compound assignment and function calls inside expressions. AHK variables are dynamically typed, not declarations of fixed types. [Language](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/Language.htm), [Concepts](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/Concepts.htm) |
 | Functions and scope | Partial: fixed arguments, call-local strings, recursion, string return values captured in the caller's scope | Optional/default and variadic parameters, variable references/ByRef, static variables, explicit global access, function objects, nested functions, closures, and dynamic calls. Calls inside expressions and non-string result types are also absent. [Functions](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/Functions.htm) |
 | Collections and objects | Absent | Arrays, maps, object properties/methods, classes, inheritance, constructors/destructors, enumeration, and custom object behavior. [Objects](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/Objects.htm) |
 | Control flow | Partial: conditions, counted/while loops, break/continue | `for` enumeration, `switch`, `until`, specialized file/registry/text loops, and richer expressions in conditions. [Control flow](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/Language.htm#control-flow), [File loops](https://github.com/AutoHotkey/AutoHotkeyDocs/blob/v2/docs/lib/LoopFiles.htm) |

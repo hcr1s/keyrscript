@@ -58,6 +58,7 @@ function Assert-Error([string]$Name, [string]$Source, [switch]$Check) {
 }
 
 Assert-Output 'Existing example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\hello.senda'))) "Hello world`nSenda is running`nSenda is running`nCondition matched"
+Assert-Output 'Packaged condition example' ([IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\examples\conditions.senda'))) "Condition matched`nRemaining: 3`nRemaining: 2`nRemaining: 1"
 Assert-Output 'Sleep resumes a nested function' @'
 call waitAndPrint
 print "finished"
@@ -213,7 +214,7 @@ Assert-Output 'Arithmetic underflow stays finite' 'calc tiny 1e-999
 print "${tiny}"' '0'
 $unicode = [string][char]0xE9 + [char]0x3A9 + [char]::ConvertFromUtf32(0x1F600)
 Assert-Output 'UTF-8 output and Unicode script path' ('print "' + $unicode + '"') $unicode
-Assert-Error 'Numeric comparison rejects mixed signs' "if +-1 < 0 {`nprint wrong`n}"
+Assert-Error 'Numeric comparison rejects mixed signs in a value' "if `"+-1`" < 0 {`nprint wrong`n}"
 Assert-Output 'Whitespace and leading plus in numbers' @'
 sleep " +0 "
 let value " +1.5 "
@@ -333,5 +334,103 @@ $script:passed++
 Assert-Error 'Duplicate shorthand modifier' "hotkey(`"^^q`") {`n  exit`n}" -Check
 Assert-Error 'Missing closing parenthesis' 'print("hello"' -Check
 Assert-Error 'Parenthesized command arity' 'print("one", "two")' -Check
+
+Assert-Output 'Grouped quoted operands from published example' @'
+let name Ada
+if not (${name} == "" or ${name} == "guest") {
+  print "named"
+}
+'@ 'named'
+Assert-Output 'Conditions do not depend on whitespace token count' @'
+if 1+2 == 3 {
+  print arithmetic
+}
+if (1==1) {
+  print grouped
+}
+if true and false {
+  print wrong
+}
+else {
+  print boolean
+}
+'@ "arithmetic`ngrouped`nboolean"
+Assert-Output 'Quoted operators remain values in compound conditions' @'
+if "==" == "==" and "and" == "and" and ")" == ")" {
+  print literal
+}
+'@ 'literal'
+Assert-Output 'Arithmetic and Boolean parentheses compose' @'
+let count 3
+if (${count}+1)*2 >= 8 and not (false or 2 > 3) {
+  print yes
+}
+'@ 'yes'
+Assert-Output 'Short circuit skips invalid runtime operands' @'
+if true or ${missing} > 0 {
+  print skipRead
+}
+if false and 1 / 0 > 0 {
+  print wrong
+}
+else {
+  print skipDivision
+}
+'@ "skipRead`nskipDivision"
+Assert-Error 'Condition parentheses are bounded' ('if ' + ('(' * 65) + 'true' + (')' * 65) + " {`n}") -Check
+Assert-Error 'Condition not operators are bounded' ('if ' + ('not ' * 65) + "true {`n}") -Check
+Assert-Error 'Quoted condition command cannot bypass expression validation' "`"if`" 1 == 1 {`n}" -Check
+
+Assert-Output 'Truth checks and comparison spelling' @'
+if not false and not "" and not 0 and not "0.0" and not -0 {
+  print falseValues
+}
+if "text" and true and 2 {
+  print trueValues
+}
+if 2 != 2.0 and "2.0" == 2.0 {
+  print exactStrings
+}
+'@ "falseValues`ntrueValues`nexactStrings"
+Assert-Output 'Condition loop reevaluates function locals' @'
+call count
+function count {
+  let i 0
+  while (${i}+1) <= 3 and not false {
+    calc i i + 1
+    print "${i}"
+  }
+}
+'@ "1`n2`n3"
+Assert-Output 'Numeric grammar and variable arithmetic' @'
+let n 3
+if n * 2 == 6 and ${n}*2==6 and 1e+2 == 100.0 {
+  print wrongEquality
+}
+if -(-2)+3*4 == 14 and 1e+2 >= 100 and 8%3==2 {
+  print math
+}
+if file-name == file-name and C:/path == C:/path and 1example == 1example {
+  print legacyWords
+}
+'@ "math`nlegacyWords"
+Assert-Output 'Substituted values are data, not syntax' @'
+let data "x\" or true # not source"
+if ${data} == "x\" or true # not source" and "#" == "#" { # comment
+  print safe
+}
+'@ 'safe'
+foreach ($bad in @('true and', 'not', '1 < 2 < 3', '1 = 1', '()', '"a" "b"', 'true or (1 + )', 'true or (false')) {
+  Assert-Error "Malformed condition: $bad" ("if $bad {`n}") -Check
+}
+foreach ($bad in @('1 / 0 > 0', '1e308 * 1e308 > 0', '1e999', '${missing} + 1 > 0', '"word" + 1 > 0')) {
+  Assert-Error "Invalid evaluated condition: $bad" ("if $bad {`n}")
+}
+$syntaxOnly = Invoke-Script 'Condition check does not evaluate' "if `${unknown} + 1 / 0 > 0 {`n}" -Check
+if ($syntaxOnly.Code -ne 0 -or $syntaxOnly.Out -ne 'Syntax OK') { throw 'Condition check evaluated a runtime operand.' }
+$script:passed++
+foreach ($bad in @('print("x",)', 'print(,"x")', 'sleep() 100', 'move(1 2)', 'print("x" # comment)', 'exit() extra')) {
+  Assert-Error "Malformed command call: $bad" $bad -Check
+}
 
 Write-Output "Senda language checks passed ($script:passed cases)."

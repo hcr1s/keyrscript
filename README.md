@@ -2,7 +2,7 @@
 
 Senda is a small, free Windows automation language, distributed under the MIT license. It runs independently from the command line and uses its own syntax. The interpreter is written in C++20 and calls Windows APIs directly; users do not need .NET or another installed language runtime.
 
-**Version 0.6.7 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, Boolean conditions, functions with string return values, control flow, and reusable source files. Conditions can combine comparisons and perform arithmetic on either side. Senda accepts short modifier symbols inside hotkey strings while keeping its own statement and block syntax. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
+**Version 0.6.8 is a preview.** It supports basic macros, global hotkeys, variables, arithmetic, Boolean conditions, functions with string return values, control flow, and reusable source files. Conditions support grouped arithmetic, comparisons, and direct truth checks; see [conditions.senda](examples/conditions.senda). Senda accepts short modifier symbols inside hotkey strings while keeping its own statement and block syntax. It does not run AutoHotkey scripts. See the [documented feature comparison](docs/autohotkey-research.md) for what AutoHotkey provides that Senda still lacks.
 
 ## Write and run a macro
 
@@ -34,7 +34,7 @@ You can still run or check scripts from PowerShell:
 
 Scripts are UTF-8 text files. `.senda` is the suggested extension; the interpreter does not require a particular extension. Hotkey scripts keep running until `exit` or Ctrl+C. Scripts run with the permissions of the account launching them, so read scripts before running them.
 
-Each 0.6.7 executable is about **600 KiB** and needs no sidecar libraries. The command-line executable is roughly **95% smaller** than the previous managed build. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
+Each 0.6.8 executable is about **600 KiB** and needs no sidecar libraries. The command-line executable is roughly **95% smaller** than the previous managed build. Its imported DLLs are supplied by Windows, including the [Universal CRT built into Windows 10 and later](https://learn.microsoft.com/en-us/cpp/porting/upgrade-your-code-to-the-universal-crt).
 
 ```text
 call greet "Ada" -> message
@@ -67,6 +67,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/smoke.ps1 -Zig C:\tool
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/language.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/source.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/control.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/launcher.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/standalone.ps1
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/native.ps1 -Zig C:\tools\zig\zig.exe
 ```
