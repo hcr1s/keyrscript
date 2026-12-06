@@ -47,7 +47,7 @@ The [language reference](docs/language.md) describes every implemented statement
 
 ## Project layout
 
-`src/` holds the interpreter, `tests/` holds automated checks, `examples/` holds scripts shipped to users, `docs/` holds the reference, and `tools/` holds build and install scripts. Generated binaries and personal test scripts belong in [local/](local/README.md): `local/build/` for outputs and `local/scratch/` for experiments. Git ignores those contents; only `local/README.md` is tracked. Older build files are retained in `local/archive/` on this checkout.
+This Git repository contains `src/` for the interpreter, `tests/` for automated checks, `examples/` for scripts shipped to users, `docs/` for the reference, and `tools/` for build and install scripts. In a local checkout, the build creates a sibling `tests/build/` folder outside the repository. Use `tests/scratch/` beside the repository for personal scripts. The sibling `tests/archive/` holds earlier build files on this machine. Only `repository/` is pushed to GitHub.
 
 ## Build and contribute
 
@@ -55,7 +55,7 @@ Build on Windows with [Zig's C++ compiler](https://ziglang.org/download/). The b
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1 -Zig C:\tools\zig\zig.exe
-.\local\build\senda.exe examples\hello.senda
+.\..\tests\build\senda.exe examples\hello.senda
 ```
 
 Run the automated checks:

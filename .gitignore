@@ -1,5 +1,3 @@
-/local/*
-!/local/README.md
 /bin/
 /obj/
 /publish/

@@ -1,6 +1,6 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\local\build\senda.exe'))
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\tests\build\senda.exe'))
 $bytes = [IO.File]::ReadAllBytes($exe)
 function U16([int]$offset) { [BitConverter]::ToUInt16($bytes, $offset) }
 function U32([int]$offset) { [BitConverter]::ToUInt32($bytes, $offset) }

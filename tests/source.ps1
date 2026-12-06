@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\local\build\senda.exe'))
-if (-not (Test-Path -LiteralPath $exe)) { throw 'Build local/build/senda.exe before running source tests.' }
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\tests\build\senda.exe'))
+if (-not (Test-Path -LiteralPath $exe)) { throw 'Build ../tests/build/senda.exe before running source tests.' }
 $temporary = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\')
 $root = Join-Path $temporary ('senda-sources-' + [guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($root)

@@ -8,7 +8,7 @@ public static class ForegroundProbe {
 }
 '@
 
-$exe = Join-Path $PSScriptRoot '..\local\build\senda.exe'
+$exe = Join-Path $PSScriptRoot '..\..\tests\build\senda.exe'
 if (-not (Test-Path -LiteralPath $exe)) { throw 'Run tests/smoke.ps1 first to build the executable.' }
 $scriptPath = Join-Path $env:TEMP ('senda-hardware-' + [guid]::NewGuid().ToString('N') + '.senda')
 $longText = ('a' * 127) + [char]::ConvertFromUtf32(0x1F600)

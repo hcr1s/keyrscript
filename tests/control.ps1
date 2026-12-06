@@ -23,7 +23,7 @@ public static class ScriptControlProbe {
     }
 }
 '@
-$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\local\build\senda.exe'))
+$exe = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\tests\build\senda.exe'))
 foreach ($body in @("while 1 == 1 {`n}", 'sleep 3600000', @'
 call outer -> result
 print "should not reach capture"
