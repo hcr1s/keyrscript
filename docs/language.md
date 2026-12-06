@@ -37,7 +37,7 @@ Assignments outside functions, including inside hotkey and loop blocks, update g
 
 ## Conditions and loops
 
-`if` and `while` keep the existing three-value comparison form and now also accept Boolean combinations of comparisons. Use `and`, `or`, `not`, and parentheses; `and` binds more tightly than `or`. Each comparison has a left value, one comparison operator, and a right value. Values can contain `${name}` substitutions. A condition does not evaluate arithmetic; use `calc` first.
+`if` and `while` keep the existing three-value comparison form and now also accept Boolean combinations of comparisons. Use `and`, `or`, `not`, and parentheses; `and` binds more tightly than `or`. Each comparison has a left value, one comparison operator, and a right value. Values can contain `${name}` substitutions. Numeric arithmetic can appear on either side of a comparison; use bare variable names as in `calc` expressions. Parenthesized arithmetic is not supported inside a condition.
 
 | Operator | Comparison |
 | --- | --- |
@@ -56,6 +56,10 @@ else {
 
 if ${count} >= 3 and ${count} < 10 {
   print "Between three and nine"
+}
+
+if ${count} * 2 + 1 >= 7 {
+  print "The calculated value is at least seven"
 }
 
 if not (${name} == "" or ${name} == "guest") {
@@ -188,4 +192,4 @@ Ctrl+C in the script's attached console cancels execution and returns exit code 
 - Source loading accepts regular files only and is limited to 32 simultaneously active files, 256 unique files, 16 MiB per file, and 64 MiB total.
 - `repeat` is limited to 10,000 iterations per entry; `while` can run until its condition changes, `break`, or cancellation.
 
-Version 0.6.6 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, and Boolean combinations of comparisons. It does not yet have a typed value system, direct Boolean values or truthiness, arithmetic expressions inside conditions, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.
+Version 0.6.7 has string variables, numeric arithmetic conversion, string-returning functions, source inclusion, compact chord aliases, optional parentheses on automation/output commands, Boolean combinations of comparisons, and arithmetic on either side of a condition comparison. It does not yet have a typed value system, direct Boolean values or truthiness, parenthesized arithmetic inside conditions, arrays, objects, classes, module namespaces/imports, optional or variadic parameters, closures, hotstrings, GUI construction, window/control automation, image search, COM, or DLL calls. It does not run AutoHotkey scripts.

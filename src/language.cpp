@@ -214,8 +214,38 @@ class ConditionParser {
     std::string operand() {
         if (position_ == tokens_.size() || is("and") || is("or") || is("not") || is(")") || is("("))
             fail("Expected a comparison value.");
-        auto token = tokens_[position_++];
-        return evaluate_ ? expand_(token.value) : std::string{};
+        std::string source;
+        std::size_t count = 0;
+        bool arithmeticExpression = false;
+        while (position_ < tokens_.size() && !is("and") && !is("or") && !is("not") && !is(")") &&
+               tokens_[position_].value != "==" && tokens_[position_].value != "!=" &&
+               tokens_[position_].value != "<" && tokens_[position_].value != "<=" &&
+               tokens_[position_].value != ">" && tokens_[position_].value != ">=") {
+            const auto& token = tokens_[position_++];
+            if (count++) source += ' ';
+            if (token.quoted) {
+                if (count != 1) fail("String values cannot be used in arithmetic.");
+            }
+            source += token.value;
+            bool numericPrefix = !token.value.empty() && (digit(token.value[0]) || token.value[0] == '.' ||
+                (token.value[0] == '-' && token.value.size() > 1 && digit(token.value[1])) || token.value.starts_with("${"));
+            if (!token.quoted && numericPrefix && token.value.find_first_of("+-*/%") != std::string::npos)
+                arithmeticExpression = true;
+        }
+        if (!count) fail("Expected a comparison value.");
+        if (count > 1) arithmeticExpression = true;
+        if (!arithmeticExpression) return evaluate_ ? expand_(source) : std::string{};
+
+        for (std::size_t start = 0; (start = source.find("${", start)) != std::string::npos;) {
+            auto end = source.find('}', start + 2);
+            if (end == std::string::npos || !isName(source.substr(start + 2, end - start - 2)))
+                fail("Invalid variable in arithmetic condition.");
+            auto name = source.substr(start + 2, end - start - 2);
+            source.replace(start, end - start + 1, name);
+            start += name.size();
+        }
+        if (!evaluate_) { (void)arithmetic(source, line_, {}); return {}; }
+        return arithmetic(source, line_, [&](const auto& name) { return expand_("${" + name + "}"); });
     }
     bool comparison() {
         auto left = operand();

@@ -1,5 +1,10 @@
 # Changelog
 
+## [v0.6.7] - 2026-12-06
+
+- Allowed arithmetic expressions on either side of `if` and `while` comparisons.
+- Updated syntax and AutoHotkey comparison documentation for Boolean expressions and condition arithmetic.
+
 ## [v0.6.6] - 2026-12-06
 
 - Added `and`, `or`, `not`, and parentheses to `if` and `while` comparison conditions, with short-circuit evaluation.
